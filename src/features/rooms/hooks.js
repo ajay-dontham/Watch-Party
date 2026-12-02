@@ -1,0 +1,112 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { roomKeys } from '@/features/rooms/roomKeys'
+import { PATHS, roomPath } from '@/routes/paths'
+import { roomApi } from '@/services/api/roomApi'
+
+// A room joined or created this recently does not need to be entered again by the page it opens
+const JUST_ENTERED_MS = 10_000
+
+/** Puts a room the backend just returned into the cache, so the room page opens without a second request. */
+function rememberRoom(queryClient, room) {
+  queryClient.setQueryData(roomKeys.entry(room.code), room)
+  queryClient.setQueryData(roomKeys.all(room.code), room)
+}
+
+/** Creates a room and opens it. */
+export function useCreateRoom() {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: ({ name, playbackControl }) => roomApi.create({ name, playbackControl }),
+    onSuccess: (room) => {
+      rememberRoom(queryClient, room)
+      navigate(roomPath(room.code))
+    },
+  })
+}
+
+/** Joins a room by its code and opens it. */
+export function useJoinRoom() {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: (code) => roomApi.join(code),
+    onSuccess: (room) => {
+      rememberRoom(queryClient, room)
+      navigate(roomPath(room.code))
+    },
+  })
+}
+
+/**
+ * The room behind a room page. Opening the page means joining the room (repeating that is harmless),
+ * which is what makes an invite link work for someone who has not joined yet.
+ *
+ * Returns { room, hasEntered, isLoading, error }. `error.status` tells the cases apart:
+ * 404 no such room or it has closed, 409 the room is full, 403 no longer a participant.
+ *
+ * After entering, the room is kept up to date by live events (see useRoomConnection), which also
+ * asks for the details again whenever the connection is (re)established.
+ */
+export function useRoom(code) {
+  const queryClient = useQueryClient()
+
+  const entry = useQuery({
+    queryKey: roomKeys.entry(code),
+    queryFn: async () => {
+      const room = await roomApi.join(code)
+      queryClient.setQueryData(roomKeys.all(code), room)
+      return room
+    },
+    enabled: Boolean(code),
+    retry: false,
+    // Join once per visit: never again while the page stays open (that could undo a "leave")...
+    staleTime: Infinity,
+    // ...but every time the page opens, unless the room was only just joined or created
+    refetchOnMount: ({ state }) =>
+      state.isInvalidated || Date.now() - state.dataUpdatedAt > JUST_ENTERED_MS ? 'always' : false,
+  })
+
+  const details = useQuery({
+    queryKey: roomKeys.all(code),
+    queryFn: ({ signal }) => roomApi.get(code, { signal }),
+    enabled: entry.isSuccess,
+    staleTime: Infinity, // changes arrive as events; the connection decides when to ask again
+    retry: (failureCount, error) => failureCount < 2 && (error.status === 0 || error.status >= 500),
+  })
+
+  return {
+    room: details.data ?? entry.data,
+    hasEntered: entry.isSuccess,
+    isLoading: Boolean(code) && entry.isPending,
+    error: entry.error ?? details.error ?? null,
+  }
+}
+
+/** Leaves the room and returns to the home page. */
+export function useLeaveRoom(code) {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        await roomApi.leave(code)
+      } catch (error) {
+        // The room is already gone: there is nothing left to leave
+        if (error.status !== 404) {
+          throw error
+        }
+      }
+    },
+    onSuccess: () => {
+      // Mark what is cached as outdated without refetching it: refetching would join the room
+      // again. Coming back to this room later then enters it afresh.
+      queryClient.invalidateQueries({ queryKey: roomKeys.all(code), refetchType: 'none' })
+      navigate(PATHS.home)
+    },
+  })
+}

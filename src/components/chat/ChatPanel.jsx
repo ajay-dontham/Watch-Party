@@ -1,0 +1,34 @@
+import { ChatComposer } from '@/components/chat/ChatComposer'
+import { ChatMessages } from '@/components/chat/ChatMessages'
+import { useChat } from '@/features/chat/useChat'
+
+/**
+ * The room's chat: the conversation and the box to write in.
+ *
+ * @param hostId        to mark the host's messages
+ * @param currentUserId to show the viewer's own messages as theirs
+ */
+export function ChatPanel({ code, hostId, currentUserId }) {
+  const chat = useChat(code)
+
+  return (
+    <section
+      aria-labelledby="chat-heading"
+      className="flex h-[28rem] flex-col rounded-2xl border bg-card lg:h-[32rem]"
+    >
+      <h2 id="chat-heading" className="border-b px-5 py-3 font-medium">
+        Chat
+      </h2>
+      <ChatMessages
+        messages={chat.messages}
+        outgoing={chat.outgoing}
+        loaded={chat.loaded}
+        currentUserId={currentUserId}
+        hostId={hostId}
+        onRetry={chat.retry}
+        onDiscard={chat.discard}
+      />
+      <ChatComposer connected={chat.connected} onSend={chat.send} />
+    </section>
+  )
+}
