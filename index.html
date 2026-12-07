@@ -12,6 +12,10 @@
     <meta name="theme-color" content="#0b0a12" />
     <meta name="color-scheme" content="dark" />
     <title>Watch Party</title>
+    <!-- Open the connections to the backend while the app's code downloads: one for plain
+         requests, one for requests with the sign-in cookie (browsers keep them apart) -->
+    <link rel="preconnect" href="%VITE_API_BASE_URL%" crossorigin />
+    <link rel="preconnect" href="%VITE_API_BASE_URL%" crossorigin="use-credentials" />
   </head>
   <body>
     <div id="root"></div>

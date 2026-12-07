@@ -70,6 +70,26 @@ export const api = axios.create({
 // Public, and allowed from the frontend's address like the rest of the API
 const HEALTH_PATH = '/actuator/health'
 
+// When the server last answered, shared by this site's tabs and page loads (a number, ms)
+const HEARD_AT_KEY = 'watch-party.server-heard-at'
+const serverMemory = {
+  load() {
+    try {
+      const value = Number(localStorage.getItem(HEARD_AT_KEY))
+      return Number.isFinite(value) && value > 0 ? value : null
+    } catch {
+      return null // storage unavailable (a private window, say): this page checks for itself
+    }
+  },
+  save(ms) {
+    try {
+      localStorage.setItem(HEARD_AT_KEY, String(ms))
+    } catch {
+      // as above
+    }
+  },
+}
+
 /**
  * Holds requests while a backend that went to sleep starts again (see serverWake.js). Any answer
  * from the server shows that it is awake; tests mark it as just heard from before each test.
@@ -86,6 +106,7 @@ export const serverWake = createServerWake({
       },
     ),
   onWaitingChange: (waking) => useServerStore.setState({ waking }),
+  memory: serverMemory,
 })
 
 // One step, so that it does not depend on the order Axios runs interceptors in: wait for the

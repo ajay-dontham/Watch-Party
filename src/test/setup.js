@@ -12,6 +12,7 @@ Element.prototype.scrollIntoView = vi.fn()
 // The backend in tests is awake: requests go straight out, with no health check before them.
 // Tests about a sleeping backend say so themselves (serverWake.test.js, client.test.js).
 beforeEach(() => {
+  localStorage.clear() // nothing a test saved (such as when the server last answered) reaches the next
   serverWake.heard()
   useServerStore.setState({ waking: false })
 })

@@ -5,6 +5,9 @@ import { fakeBackend, TEST_ACCOUNT } from './support/fakeBackend'
 // again on the next request. The page must wait for it instead of saying it cannot be reached.
 
 test.describe('a backend that is asleep', () => {
+  // The health checks the asleep backend does not answer: Firefox reports each one in the console
+  test.use({ expectedErrors: [/CORS request did not succeed/i] })
+
   test('is waited for, with a note saying so, and then signing in works', async ({ page }) => {
     // Four checks go unanswered (about 8 seconds): the note is on screen for a while
     const backend = await fakeBackend(page, { asleepFor: 4 })

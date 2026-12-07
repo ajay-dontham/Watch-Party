@@ -26,6 +26,9 @@ export const WAKE = {
   noticeAfterMs: 1_500,
 }
 
+// Writing down when the server answered, at most this often
+const SAVE_EVERY_MS = 5_000
+
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Resolves when `promise` settles, or as soon as `signal` aborts (the request then cancels itself). */
@@ -46,21 +49,32 @@ function untilSettledOrAborted(promise, signal) {
  * `check(timeoutMs)` asks the server whether it is there: it resolves when the server answered
  * at all (an error status counts, the server is running), and rejects when nothing answered.
  * `onWaitingChange(true | false)` is told when a noticeable wait starts and ends.
+ * `memory` ({ load(), save(ms) }, optional) keeps when the server last answered beyond this page:
+ * a reload, or another tab, then needs no check while the server is known to be awake.
  */
 export function createServerWake({
   check,
   onWaitingChange = () => {},
   now = () => Date.now(),
   timing = WAKE,
+  memory = null,
 }) {
   let lastHeardAt = -Infinity
+  let lastSavedAt = -Infinity
   let gaveUpAt = -Infinity
   let waiting = null
 
   /** The server answered something: it is awake. */
   function heard() {
     lastHeardAt = now()
+    if (memory && lastHeardAt - lastSavedAt >= SAVE_EVERY_MS) {
+      lastSavedAt = lastHeardAt
+      memory.save(lastHeardAt)
+    }
   }
+
+  // The latest answer this page, or any other tab or earlier page of this site, got
+  const heardAt = () => Math.max(lastHeardAt, memory?.load() ?? -Infinity)
 
   async function waitUntilAwake() {
     const startedAt = now()
@@ -97,7 +111,7 @@ export function createServerWake({
    * stops this request waiting.
    */
   function ready(signal) {
-    const recentlyHeard = now() - lastHeardAt < timing.quietMs
+    const recentlyHeard = now() - heardAt() < timing.quietMs
     const justGaveUp = now() - gaveUpAt < timing.failFastAfterGivingUpMs
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false
     if (recentlyHeard || justGaveUp || offline) {

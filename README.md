@@ -313,7 +313,11 @@ VITE_API_BASE_URL=https://api.example.com npm run build   # the address is compi
   not a file). Most static hosts call this a "single-page app fallback" or a rewrite to
   `/index.html`.
 - **Cache `/assets/*` for a long time** (the file names change with their content) and **do not
-  cache `index.html`**, so a new release is picked up on the next visit.
+  cache `index.html`**, so a new release is picked up on the next visit. On Vercel, `vercel.json`
+  does both (and the fallback above): without it, Vercel makes browsers check every file again on
+  every visit (16 extra requests, measured on the live site).
+- `index.html` asks the browser to open its connections to the backend (`preconnect`) while the
+  app's code is still downloading, so the first request does not also wait for the TLS handshake.
 - **Use HTTPS.** The WebSocket address is derived from `VITE_API_BASE_URL`: `https` becomes `wss`.
 
 What the backend needs for it (see its `application.properties`):
@@ -328,7 +332,8 @@ What the backend needs for it (see its `application.properties`):
 **Hosts that put the backend to sleep.** Some hosts stop a backend nobody has used for a while and
 start it again on the next request: Render's free plan does after 15 minutes, and starting takes a
 minute or more, longer than the app's 15-second limit for an answer. The app copes: when it has not
-heard from the backend for 10 minutes, it first calls `GET /actuator/health` (again every 2 seconds
+heard from the backend for 10 minutes (remembered in `localStorage`, so a reload or another tab
+needs no check), it first calls `GET /actuator/health` (again every 2 seconds
 while nothing answers) and holds the real request until the backend answers, showing "Connecting to
 the server…" if that takes more than a moment. Each request is still sent only once. After 3
 minutes without an answer it gives up, and the usual "Can't reach the server" appears; for the

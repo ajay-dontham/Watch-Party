@@ -166,6 +166,58 @@ describe('serverWake', () => {
     expect(await isSettled(other)).toBe(true)
   })
 
+  describe('remembering beyond this page', () => {
+    /** Storage shared by "page loads": what one instance saves, the next one loads. */
+    function sharedMemory(savedAt = null) {
+      let value = savedAt
+      return {
+        load: vi.fn(() => value),
+        save: vi.fn((ms) => (value = ms)),
+      }
+    }
+
+    it('needs no check after a reload, when the server answered a moment ago', async () => {
+      const memory = sharedMemory()
+      createServerWake({ check, onWaitingChange, memory }).heard() // the page before the reload
+
+      const reloaded = createServerWake({ check, onWaitingChange, memory })
+      await reloaded.ready()
+
+      expect(check).not.toHaveBeenCalled()
+    })
+
+    it('needs no check when another tab heard from the server lately', async () => {
+      const memory = sharedMemory(Date.now() - 60_000)
+
+      await createServerWake({ check, onWaitingChange, memory }).ready()
+
+      expect(check).not.toHaveBeenCalled()
+    })
+
+    it('checks when the last answer anyone got is older than the quiet period', async () => {
+      const memory = sharedMemory(Date.now() - WAKE.quietMs - 1_000)
+
+      createServerWake({ check, onWaitingChange, memory }).ready()
+
+      expect(check).toHaveBeenCalledTimes(1)
+    })
+
+    it('writes the time down now and then, not on every answer', async () => {
+      const memory = sharedMemory()
+      const wake = createServerWake({ check, onWaitingChange, memory })
+
+      wake.heard()
+      wake.heard()
+      await vi.advanceTimersByTimeAsync(1_000)
+      wake.heard()
+      expect(memory.save).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(5_000)
+      wake.heard()
+      expect(memory.save).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it('does not hold requests while the browser knows it is offline', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     const wake = serverWake()
