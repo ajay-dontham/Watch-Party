@@ -146,6 +146,15 @@ function UploadForm({ code, onChosen }) {
               Cancel
             </Button>
           </div>
+          {upload.stats && (
+            <p className="text-xs text-muted-foreground">
+              {formatSize(upload.stats.loaded)} of {formatSize(upload.stats.total)}
+              {upload.stats.speedBps > 0 ? ` · ${formatSize(upload.stats.speedBps)}/s` : ''}
+              {upload.stats.etaSeconds != null && upload.stats.speedBps > 0
+                ? ` · about ${Math.max(1, Math.ceil(upload.stats.etaSeconds))}s left`
+                : ''}
+            </p>
+          )}
         </div>
       )}
 

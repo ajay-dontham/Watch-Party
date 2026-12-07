@@ -33,6 +33,15 @@ export function useSetVideo(code, { onSuccess } = {}) {
   })
 }
 
+/** How much of a file has arrived, how fast it is going, and how much is left. */
+function speedOf(samples, total) {
+  const [previous, latest] = samples.slice(-2)
+  const seconds = Math.max((latest.at - previous.at) / 1000, 0.001)
+  const speedBps = (latest.loaded - previous.loaded) / seconds
+  const etaSeconds = speedBps > 0 ? Math.max((total - latest.loaded) / speedBps, 0) : null
+  return { loaded: latest.loaded, total, speedBps, etaSeconds }
+}
+
 /**
  * Uploads a video file and makes it the room's video. On top of the mutation it returns
  * `progress` (0 to 1 while uploading, otherwise null) and `cancel()`.
@@ -40,23 +49,44 @@ export function useSetVideo(code, { onSuccess } = {}) {
 export function useUploadVideo(code, { onSuccess } = {}) {
   const queryClient = useQueryClient()
   const [progress, setProgress] = useState(null)
+  const [stats, setStats] = useState(null) // { loaded, total, speedBps, etaSeconds } while uploading
   const abort = useRef(null)
+  const samples = useRef([]) // { at, loaded }: bytes arrived, when
 
   const mutation = useMutation({
     mutationFn: ({ file, title }) => {
       abort.current = new AbortController()
       setProgress(0)
+      samples.current = []
       return roomApi.uploadVideo(code, file, {
         title: title || undefined,
         signal: abort.current.signal,
-        onProgress: setProgress,
+        onProgress: (fraction) => {
+          setProgress(fraction)
+          const total = file.size
+          const loaded = Math.round(fraction * total)
+          const now = Date.now()
+          const history = samples.current
+          history.push({ at: now, loaded })
+          if (history.length > 2) {
+            history.shift() // only the last two samples are needed to measure the speed
+          }
+          setStats(
+            history.length === 2
+              ? speedOf(history, total)
+              : { loaded, total, speedBps: 0, etaSeconds: null },
+          )
+        },
       })
     },
     onSuccess: (state) => {
       applyPlaybackState(queryClient, code, state)
       onSuccess?.(state)
     },
-    onSettled: () => setProgress(null),
+    onSettled: () => {
+      setProgress(null)
+      setStats(null)
+    },
   })
 
   return {
@@ -64,6 +94,7 @@ export function useUploadVideo(code, { onSuccess } = {}) {
     // A cancelled upload is not a failure worth showing
     error: mutation.error && !isCancelled(mutation.error) ? mutation.error : null,
     progress,
+    stats,
     cancel: () => abort.current?.abort(),
   }
 }

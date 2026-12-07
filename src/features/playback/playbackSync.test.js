@@ -547,7 +547,7 @@ describe("the viewer's own actions", () => {
     sync.play()
 
     expect(player.play).toHaveBeenCalledTimes(1) // within the click, as browsers require
-    expect(sent).toEqual([{ playing: true, positionMs: 100_000 }])
+    expect(sent).toEqual([{ playing: true, positionMs: 100_000, version: 1 }])
   })
 
   it('pause: stops the player at once and tells the room where it stopped', async () => {
@@ -569,7 +569,7 @@ describe("the viewer's own actions", () => {
     sync.seek(250)
 
     expect(player.seek).toHaveBeenCalledWith(250)
-    expect(sent).toEqual([{ playing: false, positionMs: 250_000 }])
+    expect(sent).toEqual([{ playing: false, positionMs: 250_000, version: 1 }])
   })
 
   it('seek while playing: moves the player and keeps playing', async () => {
@@ -578,7 +578,7 @@ describe("the viewer's own actions", () => {
     sync.seek(250)
 
     expect(player.seek).toHaveBeenCalledWith(250)
-    expect(sent).toEqual([{ playing: true, positionMs: 250_000 }])
+    expect(sent).toEqual([{ playing: true, positionMs: 250_000, version: 1 }])
     expect(player.pause).not.toHaveBeenCalled()
   })
 
@@ -586,10 +586,10 @@ describe("the viewer's own actions", () => {
     await pausedTogether({ at: 100, duration: 600 })
 
     sync.seek(900)
-    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 600_000 })
+    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 600_000, version: 1 })
     await advance(200)
     sync.seek(-5)
-    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 0 })
+    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 0, version: 1 })
   })
 
   it('sends whole, non-negative milliseconds, as the backend requires', async () => {
@@ -598,7 +598,7 @@ describe("the viewer's own actions", () => {
 
     sync.play()
 
-    expect(sent).toEqual([{ playing: true, positionMs: 12_346 }])
+    expect(sent).toEqual([{ playing: true, positionMs: 12_346, version: 1 }])
   })
 
   it('dragging the seek bar moves the player every time, but sends only a few commands', async () => {
@@ -613,8 +613,8 @@ describe("the viewer's own actions", () => {
     expect(player.seek).toHaveBeenCalledTimes(10)
     expect(sent.length).toBeGreaterThanOrEqual(2)
     expect(sent.length).toBeLessThanOrEqual(4)
-    expect(sent[0]).toEqual({ playing: false, positionMs: 110_000 }) // the first one at once
-    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 200_000 }) // and always the last
+    expect(sent[0]).toEqual({ playing: false, positionMs: 110_000, version: 1 }) // the first one at once
+    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 200_000, version: 1 }) // and always the last
   })
 
   it("follows the viewer's action, not the older state of the room, until the server answers", async () => {
@@ -646,7 +646,7 @@ describe("the viewer's own actions", () => {
     // Only the viewer's own two moves: the answer did not move the player back to 150
     expect(player.seek.mock.calls.map(([seconds]) => seconds)).toEqual([150, 300])
     expect(player.time).toBe(300)
-    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 300_000 })
+    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 300_000, version: 2 })
   })
 
   it("ends up where the room is when someone else's action came last", async () => {
@@ -714,7 +714,7 @@ describe("the viewer's own actions", () => {
     sync.play()
     await advance(STEP_MS)
 
-    expect(sent).toEqual([{ playing: true, positionMs: 0 }])
+    expect(sent).toEqual([{ playing: true, positionMs: 0, version: 1 }])
     expect(player.seek).toHaveBeenCalledWith(0)
     expect(player.status).toBe('playing')
   })
@@ -743,7 +743,7 @@ describe('a player that starts or stops on its own', () => {
 
     player.report('playing')
 
-    expect(sent).toEqual([{ playing: true, positionMs: 100_000 }])
+    expect(sent).toEqual([{ playing: true, positionMs: 100_000, version: 1 }])
   })
 
   it('is undone for a viewer who may not control playback', async () => {

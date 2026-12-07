@@ -181,7 +181,7 @@ describe('what the viewer does goes to the room', () => {
 
     await user.click(button('Play'))
 
-    expect(commands(socket)).toEqual([{ playing: true, positionMs: 45_000 }])
+    expect(commands(socket)).toEqual([{ playing: true, positionMs: 45_000, version: 1 }])
     expect(player.play).toHaveBeenCalledTimes(1) // at once, without waiting for the server
     expect(button('Pause')).toBeVisible()
   })
@@ -205,7 +205,7 @@ describe('what the viewer does goes to the room', () => {
     fireEvent.change(seekBar(), { target: { value: '300000' } })
 
     expect(player.seek).toHaveBeenLastCalledWith(300)
-    expect(commands(socket)).toEqual([{ playing: false, positionMs: 300_000 }])
+    expect(commands(socket)).toEqual([{ playing: false, positionMs: 300_000, version: 1 }])
   })
 
   it('the keyboard', async () => {
@@ -317,7 +317,7 @@ describe('who may control playback', () => {
     const { user, socket } = await enterRoom(MEMBER)
     await user.click(button('Play'))
 
-    expect(commands(socket)).toEqual([{ playing: true, positionMs: 45_000 }])
+    expect(commands(socket)).toEqual([{ playing: true, positionMs: 45_000, version: 1 }])
   })
 
   it("shows the server's reason when it refuses an action, and goes back to the room", async () => {

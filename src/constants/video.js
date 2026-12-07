@@ -9,3 +9,9 @@ export const UPLOAD_MAX_LABEL = '2 GB'
 
 /** For <input type="file" accept>. */
 export const UPLOAD_ACCEPT = UPLOAD_EXTENSIONS.map((extension) => `.${extension}`).join(',')
+
+/**
+ * Videos bigger than this are sent as several chunks (see the backend's
+ * {@code app.upload.chunk-size}) instead of one big request; the server assembles them.
+ */
+export const UPLOAD_CHUNK_THRESHOLD_BYTES = 8 * 1024 * 1024

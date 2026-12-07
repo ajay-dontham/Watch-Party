@@ -312,7 +312,9 @@ export function createPlaybackSync({
   }
 
   function send(command) {
-    const sent = Boolean(sendCommand(command))
+    // The version of the state we acted from: the server refuses a command from an older version,
+    // so a late or duplicated play/pause/seek cannot override what the room already did.
+    const sent = Boolean(sendCommand({ ...command, version: room?.version }))
     if (sent) {
       unanswered += 1
     }
