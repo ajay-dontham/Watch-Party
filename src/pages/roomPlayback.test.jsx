@@ -189,12 +189,15 @@ describe('what the viewer does goes to the room', () => {
   it('pause', async () => {
     const { user, player, socket } = await enterRoom()
     await user.click(button('Play'))
+    announce(socket, playback({ playing: true, at: 45, by: GUEST.id })) // the server's answer
 
     await user.click(button('Pause'))
 
     expect(player.pause).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(commands(socket)).toHaveLength(2))
     const [, pause] = commands(socket)
     expect(pause.playing).toBe(false)
+    expect(pause.version).toBe(2) // made from the state the answer brought
     expect(pause.positionMs).toBeGreaterThanOrEqual(45_000)
     expect(pause.positionMs).toBeLessThan(47_000)
   })
@@ -214,8 +217,10 @@ describe('what the viewer does goes to the room', () => {
 
     await user.keyboard('k')
     expect(commands(socket).at(-1)).toMatchObject({ playing: true })
+    announce(socket, playback({ playing: true, at: 45, by: GUEST.id })) // the server's answer
 
     await user.keyboard('{ArrowRight}')
+    await waitFor(() => expect(commands(socket)).toHaveLength(2))
     const seek = commands(socket).at(-1)
     expect(seek.playing).toBe(true)
     expect(seek.positionMs).toBeGreaterThanOrEqual(50_000)

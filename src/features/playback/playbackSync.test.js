@@ -32,8 +32,12 @@ function setup({ canControl = true, canNudgeRate = true, duration = 600 } = {}) 
     seekTakesMs: 0, // how long the player loads after a seek while playing
     stalledUntil: null,
     allowsPlay: true, // false: the browser refuses to start playback
+    interrupted: false, // true: play() is cut short (by a pause or a new source), not refused
     startsWhenAsked: true, // false: accepts play() but never starts (a blocked YouTube player)
     play: vi.fn(async () => {
+      if (player.interrupted) {
+        return null
+      }
       if (player.allowsPlay && player.startsWhenAsked) {
         player.report('playing')
       }
@@ -587,9 +591,10 @@ describe("the viewer's own actions", () => {
 
     sync.seek(900)
     expect(sent.at(-1)).toEqual({ playing: false, positionMs: 600_000, version: 1 })
+    serverAnswers()
     await advance(200)
     sync.seek(-5)
-    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 0, version: 1 })
+    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 0, version: 2 })
   })
 
   it('sends whole, non-negative milliseconds, as the backend requires', async () => {
@@ -601,20 +606,58 @@ describe("the viewer's own actions", () => {
     expect(sent).toEqual([{ playing: true, positionMs: 12_346, version: 1 }])
   })
 
-  it('dragging the seek bar moves the player every time, but sends only a few commands', async () => {
+  it('dragging the seek bar moves the player every time, but sends one command at a time', async () => {
     await pausedTogether({ at: 100 })
+    // The server answers each command 60 ms after it was sent
+    let answeredCount = 0
+    let sentAt = []
+    const serverKeepsUp = () => {
+      while (sentAt.length < sent.length) {
+        sentAt.push(Date.now())
+      }
+      while (answeredCount < sent.length && Date.now() - sentAt[answeredCount] >= 60) {
+        serverAnswers(sent[answeredCount])
+        answeredCount += 1
+      }
+    }
 
     for (let position = 110; position <= 200; position += 10) {
       sync.seek(position) // ten positions in a fifth of a second
+      serverKeepsUp()
       await vi.advanceTimersByTimeAsync(20)
+      serverKeepsUp()
     }
-    await advance(400)
+    for (let i = 0; i < 20; i++) {
+      await vi.advanceTimersByTimeAsync(20)
+      serverKeepsUp()
+    }
 
     expect(player.seek).toHaveBeenCalledTimes(10)
     expect(sent.length).toBeGreaterThanOrEqual(2)
     expect(sent.length).toBeLessThanOrEqual(4)
     expect(sent[0]).toEqual({ playing: false, positionMs: 110_000, version: 1 }) // the first one at once
-    expect(sent.at(-1)).toEqual({ playing: false, positionMs: 200_000, version: 1 }) // and always the last
+    expect(sent.at(-1)).toMatchObject({ playing: false, positionMs: 200_000 }) // and always the last
+    // Each made from the state the answer to the one before brought
+    expect(sent.map((command) => command.version)).toEqual(sent.map((_, index) => index + 1))
+    expect(player.time).toBe(200)
+  })
+
+  it('a second action before the first is answered waits, then goes from the newer state', async () => {
+    await pausedTogether({ at: 100 })
+
+    sync.play()
+    sync.pause() // a double click: the answer to play has not arrived yet
+    expect(sent).toEqual([{ playing: true, positionMs: 100_000, version: 1 }])
+    expect(player.pause).toHaveBeenCalledTimes(1) // the player follows the viewer at once
+
+    serverAnswers() // play applied: the room is at version 2
+    await advance(200)
+
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toMatchObject({ playing: false, version: 2 })
+    serverAnswers()
+    await advance(2_000)
+    expect(player.status).toBe('paused')
   })
 
   it("follows the viewer's action, not the older state of the room, until the server answers", async () => {
@@ -826,6 +869,20 @@ describe('when the browser will not start playback without a click', () => {
     expect(player.play).toHaveBeenCalledTimes(1)
     expect(player.seek).toHaveBeenCalledTimes(1) // and does not keep seeking a stopped player
     expect(sent).toEqual([]) // being stopped by the browser is not a pause for the room
+  })
+
+  it('is not taken for a refusal when the start was only interrupted, and tries again', async () => {
+    setup()
+    player.interrupted = true // say, the room paused and played again while this was loading
+    player.report('paused')
+
+    roomIs({ playing: true, at: 100 })
+    await advance(STEP_MS)
+    player.interrupted = false
+    await advance(2_000)
+
+    expect(blockedChanges).toEqual([]) // no "click to join" for this viewer
+    expect(player.status).toBe('playing')
   })
 
   it('joins the room where it is now when the viewer clicks', async () => {

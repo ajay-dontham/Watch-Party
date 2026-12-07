@@ -48,6 +48,9 @@ const BLOCKED_MESSAGE =
  *                    always work)
  * @param blocked     the video should be playing, but the browser will not start it without a click
  * @param onResume    called from that click
+ * @param fullscreen  { isFullscreen, isSupported, toggle } from useFullscreen() for an element
+ *                    around this player that outlives it (so changing the video stays full
+ *                    screen); without it, the player itself goes full screen
  */
 export function VideoPlayer({
   source,
@@ -61,9 +64,11 @@ export function VideoPlayer({
   canControl = true,
   blocked = false,
   onResume,
+  fullscreen: outerFullscreen,
 }) {
   const containerRef = useRef(null)
-  const fullscreen = useFullscreen(containerRef)
+  const ownFullscreen = useFullscreen(containerRef)
+  const fullscreen = outerFullscreen ?? ownFullscreen
 
   const { status } = state
   // YouTube's player shows its own picture, spinner and errors; nothing may be drawn over it
@@ -104,7 +109,7 @@ export function VideoPlayer({
       aria-label={source.title ? `Video player: ${source.title}` : 'Video player'}
       onKeyDown={onKeyDown}
       className={`flex flex-col overflow-hidden bg-black ${
-        fullscreen.isFullscreen ? 'h-full w-full' : 'rounded-2xl border'
+        fullscreen.isFullscreen ? 'h-full min-h-0 w-full flex-1' : 'rounded-2xl border'
       }`}
     >
       <div

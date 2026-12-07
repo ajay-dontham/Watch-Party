@@ -7,6 +7,7 @@ import { FormField } from '@/components/common/FormField'
 import { Button } from '@/components/ui/button'
 import { UPLOAD_ACCEPT, UPLOAD_MAX_LABEL } from '@/constants/video'
 import { chooseVideoErrorMessage, useSetVideo, useUploadVideo } from '@/features/playback/hooks'
+import { formatRemaining } from '@/utils/formatTime'
 import { uploadProblem, videoLinkSchema } from '@/features/playback/schemas'
 
 const WAYS = [
@@ -151,7 +152,7 @@ function UploadForm({ code, onChosen }) {
               {formatSize(upload.stats.loaded)} of {formatSize(upload.stats.total)}
               {upload.stats.speedBps > 0 ? ` · ${formatSize(upload.stats.speedBps)}/s` : ''}
               {upload.stats.etaSeconds != null && upload.stats.speedBps > 0
-                ? ` · about ${Math.max(1, Math.ceil(upload.stats.etaSeconds))}s left`
+                ? ` · ${formatRemaining(upload.stats.etaSeconds)} left`
                 : ''}
             </p>
           )}

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ChatComposer } from '@/components/chat/ChatComposer'
 import { ChatMessages } from '@/components/chat/ChatMessages'
 import { useChat } from '@/features/chat/useChat'
@@ -7,8 +8,11 @@ import { useChat } from '@/features/chat/useChat'
  *
  * @param hostId        to mark the host's messages
  * @param currentUserId to show the viewer's own messages as theirs
+ *
+ * Memoized: the room page re-renders whenever someone comes or goes, which says nothing new to
+ * the chat (its props are plain values).
  */
-export function ChatPanel({ code, hostId, currentUserId }) {
+export const ChatPanel = memo(function ChatPanel({ code, hostId, currentUserId }) {
   const chat = useChat(code)
 
   return (
@@ -31,4 +35,4 @@ export function ChatPanel({ code, hostId, currentUserId }) {
       <ChatComposer connected={chat.connected} onSend={chat.send} />
     </section>
   )
-}
+})

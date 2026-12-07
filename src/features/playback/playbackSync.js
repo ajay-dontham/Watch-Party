@@ -70,7 +70,10 @@ export const SYNC = {
   quietMs: 1_000,
   /** How long the viewer's own action stands in for the room's state while unanswered. */
   localIntentMs: 3_000,
-  /** Dragging the seek bar sends at most one command per this interval. */
+  /**
+   * Commands are at least this far apart (dragging the seek bar would otherwise send dozens a
+   * second); and only one is on its way at a time, see send().
+   */
   seekSendIntervalMs: 150,
   /** A player that has not started this long after being asked to was stopped by the browser. */
   blockedCheckMs: 2_000,
@@ -83,7 +86,8 @@ const toMs = (seconds) => Math.max(Math.round(seconds * 1000), 0)
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
 
 /**
- * @param player           { play() -> Promise<boolean>, pause(), seek(s), setPlaybackRate(r), getCurrentTime() }
+ * @param player           { play() -> Promise<boolean | null>, pause(), seek(s), setPlaybackRate(r), getCurrentTime() }
+ *                         (play: false when the browser refused to start, null when interrupted)
  * @param userId           this viewer; states the server marks as changed by them answer their commands
  * @param canNudgeRate     whether the player accepts any speed (a <video> does, YouTube does not)
  * @param getServerNow     () => server time in ms, or null while the clock offset is unknown
@@ -105,7 +109,12 @@ export function createPlaybackSync({
   // The viewer's own latest action, followed until the server has answered it:
   // { playing, positionMs, at, expires } in this device's time
   let local = null
-  let unanswered = 0 // commands sent whose resulting state has not come back yet
+  // One command on its way at a time: the next one waits for its answer, so commands from this
+  // viewer can never overtake each other, and each is made from the newest state the room is at
+  let inFlight = false
+  let queued = false // the viewer acted again meanwhile: their latest action goes next
+  let lastSentAt = -Infinity
+  let sendTimer = null
   let quietUntil = 0
   let lastSeek = null // { target }: where the player was last sent for the current state
   let lastSeekAt = 0
@@ -115,8 +124,6 @@ export function createPlaybackSync({
   let blocked = false
   let awaitingStart = false
   let blockedTimer = null
-  let seekTimer = null
-  let seekQueued = false
   let destroyed = false
 
   const roomRate = () => room?.playbackRate || 1
@@ -130,8 +137,10 @@ export function createPlaybackSync({
 
   function clearLocal() {
     local = null
-    unanswered = 0
-    seekQueued = false
+    inFlight = false
+    queued = false
+    clearTimeout(sendTimer)
+    sendTimer = null
   }
 
   /** Where the player should be right now: { playing, position (s), rate }, or null if unknown. */
@@ -186,6 +195,10 @@ export function createPlaybackSync({
     quiet()
     Promise.resolve(player.play()).then((allowed) => {
       if (destroyed) {
+        return
+      }
+      if (allowed === null) {
+        awaitingStart = false // interrupted, not refused: the next check starts it again if needed
         return
       }
       if (!allowed) {
@@ -311,46 +324,67 @@ export function createPlaybackSync({
     }
   }
 
-  function send(command) {
-    // The version of the state we acted from: the server refuses a command from an older version,
-    // so a late or duplicated play/pause/seek cannot override what the room already did.
-    const sent = Boolean(sendCommand({ ...command, version: room?.version }))
+  // Sends the viewer's latest action (`local`), made from the state the room is at now. One that
+  // waited (`deferred`) is moved on to now if it plays; one sent at once is exactly what they did
+  function transmit(deferred = false) {
+    sendTimer = null
+    if (destroyed || !local) {
+      inFlight = false
+      return false
+    }
+    const elapsedMs = deferred && local.playing ? (Date.now() - local.at) * roomRate() : 0
+    const sent = Boolean(
+      sendCommand({
+        playing: local.playing,
+        positionMs: toMs((local.positionMs + elapsedMs) / 1000),
+        version: room?.version,
+      }),
+    )
+    inFlight = sent
     if (sent) {
-      unanswered += 1
+      lastSentAt = Date.now()
     }
     return sent
+  }
+
+  /**
+   * Sends the viewer's action (`local`): now, or, while an earlier one is on its way, once that is
+   * answered (only the latest action then goes). False if it could not be sent (not connected).
+   */
+  function send(deferred = false) {
+    if (inFlight) {
+      queued = true
+      return true
+    }
+    inFlight = true
+    const waitMs = lastSentAt + SYNC.seekSendIntervalMs - Date.now()
+    if (waitMs > 0) {
+      sendTimer = setTimeout(() => transmit(true), waitMs)
+      return true
+    }
+    return transmit(deferred)
+  }
+
+  /** The room answered the command on its way. True if the viewer's next action was sent. */
+  function answered() {
+    inFlight = false
+    if (queued && local) {
+      queued = false
+      return send(true) // it waited for this answer
+    }
+    queued = false
+    return false
   }
 
   /** The viewer's action becomes what the player follows, and is sent to the room. */
   function act(intent) {
-    if (!send({ playing: intent.playing, positionMs: intent.positionMs })) {
+    const before = local
+    local = { ...intent, at: Date.now(), expires: Date.now() + SYNC.localIntentMs }
+    if (!send()) {
+      local = before
       return false // not connected: nothing changes, here or for anyone else
     }
-    local = { ...intent, at: Date.now(), expires: Date.now() + SYNC.localIntentMs }
     return true
-  }
-
-  /** While the seek bar is dragged: the first position at once, then the latest one per interval. */
-  function sendSeek() {
-    if (seekTimer) {
-      seekQueued = true
-      return true
-    }
-    const elapsedMs = local.playing ? (Date.now() - local.at) * roomRate() : 0
-    const sent = send({
-      playing: local.playing,
-      positionMs: toMs((local.positionMs + elapsedMs) / 1000),
-    })
-    if (sent) {
-      seekTimer = setTimeout(() => {
-        seekTimer = null
-        if (seekQueued && local && !destroyed) {
-          seekQueued = false
-          sendSeek()
-        }
-      }, SYNC.seekSendIntervalMs)
-    }
-    return sent
   }
 
   const tick = setInterval(() => reconcile(), SYNC.tickMs)
@@ -366,17 +400,20 @@ export function createPlaybackSync({
   return {
     /** A playback state from the server (the cached room's `playback`). */
     setRoomState(next) {
-      const isNew = !room || next.version !== room.version
+      if (room && next.version < room.version) {
+        return // older than what is already known
+      }
+      const isNew = !room || next.version > room.version
       room = next
       if (!isNew) {
         return
       }
       if (local) {
-        if (next.updatedBy === userId) {
-          unanswered = Math.max(unanswered - 1, 0)
+        if (inFlight && next.updatedBy === userId && answered()) {
+          return // the viewer's next action is on its way: keep following it
         }
-        if (unanswered > 0 || seekQueued) {
-          return // older than the viewer's latest action, whose answer is still on its way
+        if (inFlight || queued) {
+          return // someone else's change, while the viewer's is on its way: its answer decides
         }
         clearLocal()
       }
@@ -483,17 +520,9 @@ export function createPlaybackSync({
         0,
         Number.isFinite(duration) && duration > 0 ? duration : seconds,
       )
-      const before = local
       // A seek keeps playing or paused as it is
       const playing = desired()?.playing ?? room?.playing ?? false
-      local = {
-        playing,
-        positionMs: toMs(target),
-        at: Date.now(),
-        expires: Date.now() + SYNC.localIntentMs,
-      }
-      if (!sendSeek()) {
-        local = before
+      if (!act({ playing, positionMs: toMs(target) })) {
         return
       }
       seekPlayer(target)
@@ -510,7 +539,7 @@ export function createPlaybackSync({
       destroyed = true
       clearInterval(tick)
       clearTimeout(blockedTimer)
-      clearTimeout(seekTimer)
+      clearTimeout(sendTimer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     },
   }

@@ -10,8 +10,9 @@ import { useVideoPlayer } from '@/features/playback/useVideoPlayer'
  * @param source      from resolveSource(). Render with `key={source.key}`.
  * @param playback    the room's playback state (room.playback)
  * @param canControl  whether this viewer may control playback in this room
+ * @param fullscreen  full screen for an element around the player (see VideoPlayer)
  */
-export function SyncedPlayer({ code, source, playback, canControl }) {
+export function SyncedPlayer({ code, source, playback, canControl, fullscreen }) {
   const { mountRef, state, controls } = useVideoPlayer(source)
   const sync = useSyncedPlayback({
     code,
@@ -36,6 +37,7 @@ export function SyncedPlayer({ code, source, playback, canControl }) {
         canControl={sync.canAct}
         blocked={sync.blocked}
         onResume={sync.resume}
+        fullscreen={fullscreen}
       />
       {sync.refusal && (
         <p role="alert" className="mt-3 text-sm text-destructive">

@@ -130,6 +130,14 @@ describe('controls', () => {
     await expect(player.play()).resolves.toBe(false)
   })
 
+  it('reports null, not a refusal, when the request was only interrupted (a pause came first)', async () => {
+    media.play.mockRejectedValue(Object.assign(new Error('interrupted'), { name: 'AbortError' }))
+    const { player, video } = setup()
+    loaded(video)
+
+    await expect(player.play()).resolves.toBeNull()
+  })
+
   it('pauses, seeks within the video, and changes volume and speed', () => {
     const { player, video } = setup()
     loaded(video, { duration: 120 })

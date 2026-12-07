@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, needsVideoPlayback, test } from './support/test'
 import {
   fakeBackend,
@@ -19,6 +20,17 @@ const video = (page) => player(page).locator('video')
 const control = (page, name) => player(page).getByRole('button', { name, exact: true })
 const slider = (page, name) => player(page).getByRole('slider', { name })
 const position = (page) => video(page).evaluate((element) => element.currentTime)
+
+/**
+ * A video file over the size that goes up in chunks (8 MB): the sample, padded to 9 MB, which
+ * the fake backend takes as three chunks of 4, 4 and 1 MB.
+ */
+function largeVideo(name = 'holiday.webm') {
+  const sample = readFileSync(SAMPLE_VIDEO_FILE)
+  const buffer = Buffer.alloc(9 * 1024 * 1024)
+  sample.copy(buffer)
+  return { name, mimeType: 'video/webm', buffer }
+}
 
 /** Opens a room hosted by Ravi as Gita. `room` are options for someoneElsesRoom. */
 async function enterRoom(page, room = {}) {
@@ -110,6 +122,42 @@ test.describe('choosing a video', () => {
 
     await control(page, 'Play').click()
     await expect.poll(() => position(page)).toBeGreaterThan(0.3)
+  })
+
+  test('a large file goes up in chunks and becomes the video of the room', async ({ page }) => {
+    needsVideoPlayback(page)
+    const backend = await enterRoom(page)
+
+    await page.getByRole('button', { name: 'Upload a file' }).click()
+    await page.getByLabel('Video file').setInputFiles(largeVideo())
+    await page.getByRole('button', { name: 'Upload and watch' }).click()
+
+    await expect(page.getByRole('region', { name: 'Video player: holiday' })).toBeVisible()
+    await expect(control(page, 'Play')).toBeEnabled()
+    expect(backend.chunkedUploads.filter((step) => step === 'init')).toHaveLength(1)
+    // Every chunk arrived (one may have been sent again: a retry is allowed)
+    expect(new Set(backend.chunkedUploads.filter((step) => step.startsWith('chunk')))).toEqual(
+      new Set(['chunk 0', 'chunk 1', 'chunk 2']),
+    )
+    expect(backend.uploads).toHaveLength(1)
+  })
+
+  test('a chunked upload can be cancelled, and the server is told', async ({ page }) => {
+    const backend = await enterRoom(page)
+    backend.uploadsSlowly(5_000)
+
+    await page.getByRole('button', { name: 'Upload a file' }).click()
+    await page.getByLabel('Video file').setInputFiles(largeVideo())
+    await page.getByRole('button', { name: 'Upload and watch' }).click()
+    await expect(page.getByRole('progressbar', { name: 'Upload progress' })).toBeVisible()
+    await expect.poll(() => backend.chunkedUploads).toContain('chunk 0')
+
+    await page.getByRole('button', { name: 'Cancel' }).click()
+
+    await expect.poll(() => backend.chunkedUploads).toContain('cancel')
+    await expect(page.getByRole('progressbar')).toBeHidden()
+    await expect(page.getByRole('alert')).toBeHidden() // cancelling is not an error
+    expect(backend.uploads).toHaveLength(0)
   })
 
   test('a file that is not a video is refused before uploading', async ({ page }) => {
@@ -268,13 +316,27 @@ test.describe('playing a video', () => {
 
     await control(page, 'Full screen').click()
     await expect(control(page, 'Exit full screen')).toBeVisible()
-    expect(await player(page).evaluate((element) => document.fullscreenElement === element)).toBe(
-      true,
-    )
+    expect(
+      await player(page).evaluate((element) =>
+        Boolean(document.fullscreenElement?.contains(element)),
+      ),
+    ).toBe(true)
     await expect(control(page, 'Pause').or(control(page, 'Play'))).toBeVisible() // controls come along
 
     await control(page, 'Exit full screen').click()
     await expect(control(page, 'Full screen')).toBeVisible()
+  })
+
+  test('stays full screen when someone changes the video', async ({ page }) => {
+    const backend = await enterRoomWithVideo(page)
+    await control(page, 'Full screen').click()
+    await expect(control(page, 'Exit full screen')).toBeVisible()
+
+    backend.someoneSetsVideo('ABC234', 'https://videos.example/sample.webm?second', 'Second clip')
+
+    await expect(page.getByRole('region', { name: 'Video player: Second clip' })).toBeVisible()
+    await expect(control(page, 'Exit full screen')).toBeVisible()
+    expect(await page.evaluate(() => document.fullscreenElement !== null)).toBe(true)
   })
 
   test('works from the keyboard', async ({ page }) => {

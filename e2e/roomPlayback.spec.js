@@ -48,7 +48,13 @@ test.describe('what the viewer does goes to the room', () => {
     await control(page, 'Play').click()
     await expect(control(page, 'Pause')).toBeVisible()
     await expect.poll(() => backend.commands).toHaveLength(1)
-    expect(backend.commands[0]).toEqual({ playing: true, positionMs: 0, userId: 'guest-1' })
+    // Made from the state the room was at (version 1)
+    expect(backend.commands[0]).toEqual({
+      playing: true,
+      positionMs: 0,
+      version: 1,
+      userId: 'guest-1',
+    })
     expect(backend.rooms.get(CODE).playback).toMatchObject({ playing: true, version: 2 })
 
     await expect.poll(() => position(page)).toBeGreaterThan(1)

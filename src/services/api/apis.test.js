@@ -224,7 +224,7 @@ describe('roomApi', () => {
       expect(send.mock.calls[0][0].data.has('title')).toBe(false)
     })
 
-    it('reports progress as a fraction, and can be cancelled', async () => {
+    it('reports progress in bytes, and can be cancelled', async () => {
       const onProgress = vi.fn()
       const controller = new AbortController()
 
@@ -233,49 +233,25 @@ describe('roomApi', () => {
       sent.onUploadProgress({ loaded: 250, total: 1000 })
       sent.onUploadProgress({ loaded: 300 }) // the browser does not always know the total
 
-      expect(onProgress.mock.calls).toEqual([[0.25]])
+      expect(onProgress.mock.calls).toEqual([[{ loaded: 250, total: 1000 }]])
       expect(sent.signal).toBe(controller.signal)
     })
 
-    it('sends a video bigger than the chunk threshold as chunks, and assembles when the last arrives', async () => {
-      backendAnswers(200)
+    it('sends a video bigger than the chunk threshold in chunks (see chunkedUpload.test.js)', async () => {
       send.mockImplementation((config) => {
         const data = config.url.endsWith('/upload/init')
-          ? { uploadId: 'upload-1', chunkSize: 10 * 1024 * 1024, chunkCount: 2 }
-          : config.url.endsWith('/upload/chunks/upload-1')
-            ? Number(config.data.get('index')) === 1
-              ? { index: 1, uploadedChunks: 2, uploadedBytes: 20 * 1024 * 1024, playback: STATE }
-              : { index: 0, uploadedChunks: 1, uploadedBytes: 10 * 1024 * 1024, playback: null }
-            : {}
+          ? { uploadId: 'upload-1', chunkSize: 10 * 1024 * 1024, chunkCount: 1 }
+          : { index: 0, uploadedChunks: 1, uploadedBytes: 9 * 1024 * 1024, playback: STATE }
         return Promise.resolve({ status: 200, data, headers: {}, config, statusText: '' })
       })
+      const file = new File([new Uint8Array(9 * 1024 * 1024)], 'holiday.mp4', { type: 'video/mp4' })
 
-      // A file of 20 MB: two 10 MB chunks, as the init response asked for
-      const file = {
-        name: 'holiday.mp4',
-        size: 20 * 1024 * 1024,
-        slice: (start, end) =>
-          new File([new ArrayBuffer(end - start)], 'holiday.mp4', { type: 'video/mp4' }),
-      }
       const state = await roomApi.uploadVideo('ABC234', file)
 
-      expect(send).toHaveBeenCalledTimes(3)
-      expect(send.mock.calls[0][0].url).toBe('/api/rooms/ABC234/video/upload/init')
-      expect(JSON.parse(send.mock.calls[0][0].data)).toEqual({
-        filename: 'holiday.mp4',
-        size: 20 * 1024 * 1024,
-      })
-
-      const first = send.mock.calls[1][0]
-      expect(first.url).toBe('/api/rooms/ABC234/video/upload/chunks/upload-1')
-      expect(first.data.get('index')).toBe('0')
-      expect(first.data.get('file').size).toBe(10 * 1024 * 1024)
-
-      const last = send.mock.calls[2][0]
-      expect(last.url).toBe('/api/rooms/ABC234/video/upload/chunks/upload-1')
-      expect(last.data.get('index')).toBe('1')
-      expect(last.data.get('file').size).toBe(10 * 1024 * 1024)
-
+      expect(send.mock.calls.map(([config]) => `${config.method} ${config.url}`)).toEqual([
+        'post /api/rooms/ABC234/video/upload/init',
+        'put /api/rooms/ABC234/video/upload/upload-1/chunks/0',
+      ])
       expect(state).toEqual(STATE)
     })
   })

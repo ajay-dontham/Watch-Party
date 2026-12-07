@@ -125,9 +125,11 @@ export function createMediaElementPlayer(mount, onChange, attachSource) {
       try {
         await video.play()
         return true
-      } catch {
-        // Typically the browser's autoplay rule: playback must start from a click or key press
-        return false
+      } catch (error) {
+        // NotAllowedError: the browser's autoplay rule (playback must start from a click or key
+        // press). Anything else, such as AbortError (a pause or a new source came first), only
+        // means this request was interrupted: null, which is not a refusal
+        return error?.name === 'NotAllowedError' ? false : null
       }
     },
     pause() {

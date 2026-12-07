@@ -216,12 +216,25 @@ describe('messages that do not get through', () => {
     expect(state.outgoing.map(({ key }) => key)).toEqual([2])
   })
 
-  it('a failed message is not taken for delivered when the same text arrives later', () => {
+  it('a message that timed out here is taken for delivered when the room shows it after all', () => {
     const failed = after(history(), sent(1, 'hello'), { type: 'timed-out', key: 1 })
 
+    // The history after a slow reconnection shows it arrived: keeping "Not delivered" next to it
+    // would be wrong, and "Try again" would send it twice
     const state = chatReducer(failed, received(message('hello', { by: ME })))
 
-    // It may be the lost one after all, or a retry from elsewhere: the viewer decides
+    expect(state.outgoing).toEqual([])
+  })
+
+  it('a message the room refused is not taken for delivered when the same text arrives later', () => {
+    const refused = after(history(), sent(1, 'hello'), {
+      type: 'refused',
+      reason: 'You are sending messages too quickly.',
+    })
+
+    // It was not delivered: a message with the same text is another one
+    const state = chatReducer(refused, received(message('hello', { by: ME })))
+
     expect(state.outgoing).toHaveLength(1)
   })
 })

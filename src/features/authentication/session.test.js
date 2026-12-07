@@ -168,4 +168,35 @@ describe('signing in and out', () => {
     expect(authApi.logout).toHaveBeenCalled()
     expect(auth()).toMatchObject({ status: 'signedOut', user: null, accessToken: null })
   })
+
+  it('stays signed out when a token renewal that started before signing out answers after it', async () => {
+    authApi.login.mockResolvedValue(session())
+    await signIn({ email: USER.email, password: 'secret-password' })
+    let answer
+    authApi.refresh.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const renewal = refreshSession().catch((error) => error)
+
+    authApi.logout.mockResolvedValue()
+    await signOut()
+    answer(session('token-from-before'))
+
+    expect((await renewal).status).toBe(401)
+    expect(auth()).toMatchObject({ status: 'signedOut', accessToken: null })
+  })
+
+  it('keeps a new sign-in when a renewal of the previous session answers after it', async () => {
+    authApi.login.mockResolvedValue(session())
+    await signIn({ email: USER.email, password: 'secret-password' })
+    let answer
+    authApi.refresh.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const renewal = refreshSession()
+
+    const RAVI = { id: 'user-2', displayName: 'Ravi', email: 'ravi@example.com', guest: false }
+    authApi.login.mockResolvedValue(session('token-ravi', RAVI))
+    await signIn({ email: RAVI.email, password: 'another-password' })
+    answer(session('token-from-before'))
+
+    expect(await renewal).toBe('token-ravi')
+    expect(auth()).toMatchObject({ status: 'signedIn', accessToken: 'token-ravi', user: RAVI })
+  })
 })

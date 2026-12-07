@@ -1,5 +1,5 @@
 import { ArrowDown, CircleAlert } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { OUTGOING } from '@/features/chat/chatState'
 import { formatClock } from '@/utils/formatClock'
 import { splitLinks } from '@/utils/linkify'
@@ -34,7 +34,9 @@ const bubbleClass = (own) =>
     own ? 'self-end bg-primary/25' : 'self-start bg-muted'
   }`
 
-function Message({ message, own, isHost, showHeader }) {
+// Memoized: a message never changes once shown, so a new one arriving renders only itself
+// (link detection included) instead of every message on screen
+const Message = memo(function Message({ message, own, isHost, showHeader }) {
   return (
     <li className={`flex flex-col ${showHeader ? 'mt-3 first:mt-0' : 'mt-1'}`}>
       {showHeader && (
@@ -55,10 +57,10 @@ function Message({ message, own, isHost, showHeader }) {
       </p>
     </li>
   )
-}
+})
 
 /** One of the viewer's own messages that the room has not shown back yet. */
-function OutgoingMessage({ entry, onRetry, onDiscard }) {
+const OutgoingMessage = memo(function OutgoingMessage({ entry, onRetry, onDiscard }) {
   const failed = entry.status === OUTGOING.failed
   return (
     <li className="mt-1 flex flex-col">
@@ -91,6 +93,12 @@ function OutgoingMessage({ entry, onRetry, onDiscard }) {
       )}
     </li>
   )
+})
+
+/** How many messages came after the one with this id (all of them if it is gone, or was none). */
+function messagesAfter(messages, id) {
+  const index = id === null ? -1 : messages.findIndex((message) => message.id === id)
+  return index === -1 ? messages.length : messages.length - 1 - index
 }
 
 /**
@@ -110,9 +118,11 @@ export function ChatMessages({
 }) {
   const list = useRef(null)
   const sentBefore = useRef(outgoing.length)
-  // null while at the bottom; otherwise how many messages there were when the viewer scrolled up
+  // null while at the bottom; otherwise { lastId }: the newest message when the viewer scrolled up.
+  // By id, not by count: once the oldest messages are dropped, the count stays the same
   const [leftAt, setLeftAt] = useState(null)
-  const unseen = leftAt === null ? 0 : Math.max(messages.length - leftAt, 0)
+  const newestId = messages.at(-1)?.id ?? null
+  const unseen = leftAt === null ? 0 : messagesAfter(messages, leftAt.lastId)
 
   const scrollToBottom = () => {
     list.current.scrollTop = list.current.scrollHeight
@@ -125,7 +135,7 @@ export function ChatMessages({
     if (leftAt === null || justSent) {
       scrollToBottom()
     }
-  }, [messages.length, outgoing.length, leftAt, loaded])
+  }, [newestId, outgoing.length, leftAt, loaded])
 
   const onScroll = () => {
     const { scrollHeight, scrollTop, clientHeight } = list.current
@@ -133,7 +143,7 @@ export function ChatMessages({
     if (atBottom && leftAt !== null) {
       setLeftAt(null)
     } else if (!atBottom && leftAt === null) {
-      setLeftAt(messages.length)
+      setLeftAt({ lastId: newestId })
     }
   }
 

@@ -45,13 +45,14 @@ function renderChooser() {
   const queryClient = createQueryClient()
   queryClient.setQueryData(roomKeys.all(CODE), { code: CODE, name: 'Movie night' })
   const onChosen = vi.fn()
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <ChooseVideo code={CODE} onChosen={onChosen} />
     </QueryClientProvider>,
   )
   return {
     onChosen,
+    unmount,
     room: () => queryClient.getQueryData(roomKeys.all(CODE)),
     // applyAccept: a file of another type can still be picked ("All files") or dropped
     user: userEvent.setup({ applyAccept: false }),
@@ -234,11 +235,11 @@ describe('uploading a file', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '0')
     expect(screen.getByLabelText('Video file')).toBeDisabled()
 
-    act(() => reportProgress(0.42))
+    act(() => reportProgress({ loaded: 42, total: 100 }))
     expect(bar).toHaveAttribute('aria-valuenow', '42')
     expect(screen.getByText('Uploading… 42%')).toBeVisible()
 
-    act(() => reportProgress(1))
+    act(() => reportProgress({ loaded: 100, total: 100 }))
     expect(screen.getByText('Almost done: the server is saving it…')).toBeVisible()
 
     await act(async () => request.resolve(UPLOAD_STATE))
@@ -263,6 +264,25 @@ describe('uploading a file', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(onChosen).not.toHaveBeenCalled()
+  })
+
+  it('stops uploading when the form goes away (its dialog closed, or another video was chosen)', async () => {
+    let signal
+    roomApi.uploadVideo.mockImplementation(
+      (code, file, options) =>
+        new Promise((resolve, reject) => {
+          signal = options.signal
+          signal.addEventListener('abort', () => reject(new CanceledError()))
+        }),
+    )
+    const { user, unmount } = await openUpload()
+    await user.upload(screen.getByLabelText('Video file'), videoFile())
+    await user.click(button('Upload and watch'))
+    await screen.findByRole('progressbar')
+
+    unmount()
+
+    expect(signal.aborted).toBe(true)
   })
 
   it.each([

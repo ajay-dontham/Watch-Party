@@ -175,6 +175,15 @@ right now, and for the host until when the room stays open without them:
   which also looks at the file's content. An upload is deleted when the room closes or another video
   is chosen. Its address works for anyone who has it while the room is open; that is how the
   backend is built, so the `<video>` element can load it without a token in the address.
+- **Files over 8 MB go up in chunks** (`src/services/api/chunkedUpload.js`, the backend's
+  `API.md`, section 2): three at a time, each the raw bytes of a `PUT`. A chunk is sent again after
+  a network error, a server error, "too many at once" (429) or 30 seconds without progress; a
+  refusal (400, 403, 404, 413) stops every chunk at once. Cancelling, or closing the form (its
+  dialog, or someone else choosing a video meanwhile), stops the upload and tells the server, which
+  deletes what arrived. An upload cut short by a closed tab or a lost connection is resumed from
+  the chunks the server already has the next time the same file is chosen in the same room; if it
+  had in fact finished, the result is used without sending anything again. Progress counts bytes as
+  they leave, and the speed is measured over the last 5 seconds.
 - Slider values are whole numbers (milliseconds, percent). A browser rounds a range input to its
   step, and React treats a value that comes back different as a change by the viewer.
 
@@ -200,9 +209,15 @@ should be right now is `positionMs + (playing ? (serverNow - updatedAt) * playba
   player is not seeked again while it is still loading, and the next seek aims that much ahead.
 
 - **Sending what the viewer does.** Play, pause and seek are applied to the viewer's own player at
-  once and sent to `/app/rooms/{code}/playback` as `{ playing, positionMs }`. Until the backend's
-  answer is back, the viewer's action is what their player follows, so it never jumps back to the
-  older state. Dragging the seek bar sends at most one command every 150 ms.
+  once and sent to `/app/rooms/{code}/playback` as `{ playing, positionMs, version }`, `version`
+  being the room state it was made from. Until the backend's answer is back, the viewer's action is
+  what their player follows, so it never jumps back to the older state.
+- **One command on its way at a time.** A second action before the first one's answer (a double
+  click, play then seek, a dragged seek bar) waits for it, and only the latest one is then sent,
+  made from the state that answer brought; commands are also at least 150 ms apart. So one viewer's
+  commands never overtake each other, and the backend refuses a command only when someone else
+  changed the room in the meantime ("Someone else changed the playback at the same moment."); the
+  viewer then follows that change.
 - **No echo.** What the page does to the player to follow the room is never sent out as a command.
   The viewer's actions come from the app's own controls, so nothing has to be guessed from the
   player's events. The one exception is a player that starts or stops on its own (a click inside
@@ -218,7 +233,8 @@ should be right now is `positionMs + (playing ? (serverNow - updatedAt) * playba
   room where it is by then. Being held up this way is never sent to the room as a pause.
 - **The end.** A video that has finished stays at its end for everyone; "Play again" restarts it
   for the room. A live stream has no position to agree on, so only play and pause are shared.
-- Volume, mute and full screen are each viewer's own.
+- Volume, mute and full screen are each viewer's own. Full screen applies to an element around the
+  player, so it stays when someone changes the video.
 
 `useSyncedPlayback` connects that logic to the room's connection and clock, and
 `components/room/SyncedPlayer.jsx` to the player. The thresholds are in one place (`SYNC` in
@@ -262,10 +278,10 @@ the backend deletes it when the room closes.
 
 ## Testing
 
-- **Unit and component tests** (`src/**/*.test.js(x)`, about 590): pure logic (the sync engine,
+- **Unit and component tests** (`src/**/*.test.js(x)`, about 630): pure logic (the sync engine,
   chat state, clock measurement, the players with a simulated browser) and whole pages mounted
   with the real routes and a fake connection. `npm run test:coverage` reports 96% of statements.
-- **Browser tests** (`e2e/`, about 200 per browser) run the production build with the backend faked at
+- **Browser tests** (`e2e/`, about 205 per browser) run the production build with the backend faked at
   the network level, including a small STOMP server. The browser's real player plays a real video.
   Every test also fails if the page throws an uncaught error or logs an unexpected one
   (`e2e/support/test.js`).

@@ -78,11 +78,16 @@ export function useRoom(code) {
     retry: (failureCount, error) => failureCount < 2 && (error.status === 0 || error.status >= 500),
   })
 
+  const room = details.data ?? entry.data
+  const error = entry.error ?? details.error ?? null
   return {
-    room: details.data ?? entry.data,
+    room,
     hasEntered: entry.isSuccess,
     isLoading: Boolean(code) && entry.isPending,
-    error: entry.error ?? details.error ?? null,
+    // With the room on screen, a refresh that failed (no connection, trouble on the server) is
+    // not worth tearing the room down for: the next reconnection asks again. That the room is
+    // gone (404), or that this viewer is no longer in it (403), is.
+    error: room && error && error.status !== 403 && error.status !== 404 ? null : error,
   }
 }
 

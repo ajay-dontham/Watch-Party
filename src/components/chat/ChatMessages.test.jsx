@@ -213,6 +213,24 @@ describe('scrolling', () => {
     expect(screen.queryByRole('button', { name: /new message/ })).not.toBeInTheDocument()
   })
 
+  it('keeps following, and counting, once the oldest messages are being dropped', () => {
+    // A full chat: every new message pushes the oldest one out, so the count stays the same
+    const full = Array.from({ length: 300 }, (_, index) => message(`old ${index}`))
+    const { update } = renderMessages({ messages: full })
+    scrollTo(700) // at the bottom
+
+    Object.defineProperty(log(), 'scrollHeight', { configurable: true, value: 1100 })
+    const one = [...full.slice(1), message('new one')]
+    update({ messages: one })
+    expect(log().scrollTop).toBe(1100) // followed the newest
+
+    scrollTo(200) // now reading older ones
+    const two = [...one.slice(2), message('new two'), message('new three')]
+    update({ messages: two })
+    expect(log().scrollTop).toBe(200)
+    expect(screen.getByRole('button', { name: '2 new messages' })).toBeVisible()
+  })
+
   it('goes to the bottom when the viewer sends something, wherever they were', () => {
     const { update } = renderMessages({ messages: [message('one'), message('two')] })
     scrollTo(200)

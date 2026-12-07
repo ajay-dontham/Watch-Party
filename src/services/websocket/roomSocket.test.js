@@ -6,6 +6,7 @@ import { createRoomSocket } from './roomSocket'
 const stomp = vi.hoisted(() => ({ clients: [] }))
 
 vi.mock('@stomp/stompjs', () => ({
+  TickerStrategy: { Interval: 'interval', Worker: 'worker' },
   Client: class FakeStompClient {
     constructor(config) {
       Object.assign(this, config)
@@ -60,18 +61,30 @@ vi.mock('@stomp/stompjs', () => ({
 
 const TOPIC = '/topic/rooms/ABC234'
 
-function setup({ getAccessToken = vi.fn().mockResolvedValue('token-1') } = {}) {
+function setup({
+  getAccessToken = vi.fn().mockResolvedValue('token-1'),
+  renewAccessToken = vi.fn().mockResolvedValue('renewed-token'),
+} = {}) {
   const statuses = []
   const onConnected = vi.fn()
   const onEnded = vi.fn()
   const socket = createRoomSocket({
     code: 'ABC234',
     getAccessToken,
+    renewAccessToken,
     onStatusChange: (status) => statuses.push(status),
     onConnected,
     onEnded,
   })
-  return { socket, client: stomp.clients.at(-1), statuses, onConnected, onEnded, getAccessToken }
+  return {
+    socket,
+    client: stomp.clients.at(-1),
+    statuses,
+    onConnected,
+    onEnded,
+    getAccessToken,
+    renewAccessToken,
+  }
 }
 
 beforeEach(() => {
@@ -98,6 +111,17 @@ describe('connecting', () => {
     expect(client.heartbeatIncoming).toBe(10_000)
     expect(client.heartbeatOutgoing).toBe(10_000)
     expect(client.reconnectDelay).toBeLessThanOrEqual(5_000)
+  })
+
+  it('sends heartbeats from a worker where there is one, which a background tab does not slow down', () => {
+    expect(setup().client.heartbeatStrategy).toBe('interval') // none here (tests)
+
+    vi.stubGlobal('Worker', class {})
+    try {
+      expect(setup().client.heartbeatStrategy).toBe('worker')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('only starts once however often it is asked', () => {
@@ -203,6 +227,27 @@ describe('losing the connection', () => {
 
     expect(onEnded).not.toHaveBeenCalled()
     expect(client.active).toBe(true)
+  })
+})
+
+describe('a token the server refuses', () => {
+  it('is not offered again: the next attempt asks for a new one', async () => {
+    const { socket, client, getAccessToken, renewAccessToken, onEnded } = setup()
+    socket.connect()
+
+    await client.accept()
+    client.reject('Missing or invalid token')
+    expect(onEnded).not.toHaveBeenCalled() // tried again, not given up
+
+    await client.accept()
+    expect(renewAccessToken).toHaveBeenCalledTimes(1)
+    expect(client.connectHeaders.Authorization).toBe('Bearer renewed-token')
+
+    // ...and only that once
+    client.drop()
+    await client.accept()
+    expect(renewAccessToken).toHaveBeenCalledTimes(1)
+    expect(getAccessToken).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -318,6 +363,30 @@ describe('messages the backend refuses', () => {
 
     expect(playbackRefused).toHaveBeenCalledWith('Only the host can control playback in this room')
     expect(chatRefused).toHaveBeenCalledTimes(1)
+  })
+
+  it('are reported to the place the backend says the refused message went', async () => {
+    const { socket, client } = await connected()
+    const chatRefused = vi.fn()
+    const playbackRefused = vi.fn()
+    socket.onRefused(CHAT, chatRefused)
+    socket.onRefused(PLAYBACK, playbackRefused)
+
+    socket.send(PLAYBACK, { playing: true, positionMs: 0 })
+    socket.send(CHAT, { text: 'hi' }) // sent last, but the refusal is about the playback command
+    client.deliver(REFUSALS, {
+      message: 'Someone else changed the playback at the same moment.',
+      destination: PLAYBACK,
+    })
+
+    expect(playbackRefused).toHaveBeenCalledWith(
+      'Someone else changed the playback at the same moment.',
+    )
+    expect(chatRefused).not.toHaveBeenCalled()
+
+    client.deliver(REFUSALS, { message: 'Too fast', destination: TIME }) // nobody listens there
+    expect(playbackRefused).toHaveBeenCalledTimes(1)
+    expect(chatRefused).not.toHaveBeenCalled()
   })
 
   it('are not attributed to messages nobody expects a refusal for, such as clock requests', async () => {

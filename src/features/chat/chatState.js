@@ -45,9 +45,15 @@ function absorb(state, incoming, userId) {
   let { outgoing } = state
   for (const message of added) {
     if (message.senderId === userId) {
-      const delivered = outgoing.find(
-        ({ status, text }) => status === OUTGOING.sending && text === message.text,
-      )
+      // The copy still being sent, or else one that timed out here: it may have arrived after
+      // all (the history after a slow reconnection shows it). A copy the room refused did not.
+      const sameText = ({ text }) => text === message.text
+      const delivered =
+        outgoing.find((entry) => entry.status === OUTGOING.sending && sameText(entry)) ??
+        outgoing.find(
+          (entry) =>
+            entry.status === OUTGOING.failed && entry.reason === NOT_DELIVERED && sameText(entry),
+        )
       if (delivered) {
         outgoing = outgoing.filter((entry) => entry !== delivered)
       }

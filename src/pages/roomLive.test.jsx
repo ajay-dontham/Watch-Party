@@ -240,6 +240,21 @@ describe('losing the connection', () => {
     expect(main().getByText('Live')).toBeVisible()
   })
 
+  it('keeps the room on screen when asking for its details after reconnecting fails', async () => {
+    const { socket, queryClient } = await enterLiveRoom(GUEST)
+    act(() => socket.drop())
+    roomApi.get.mockRejectedValue(Object.assign(new Error("Can't reach the server"), { status: 0 }))
+
+    act(() => socket.open()) // the catch-up request fails (and its retries)
+
+    await waitFor(() => expect(roomApi.get.mock.calls.length).toBeGreaterThanOrEqual(3), {
+      timeout: 10_000,
+    })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 10_000 })
+    expect(screen.queryByText("We couldn't open this room")).not.toBeInTheDocument()
+    expect(participants()).toEqual(['AAshaHost', 'GGitaYouGuest'])
+  }, 15_000)
+
   it('tells the host what is at stake', async () => {
     const { socket } = await enterRoom(MEMBER)
     act(() => socket.open())

@@ -232,8 +232,15 @@ export async function fakeBackend(
   { signedInAs = null, rooms: initialRooms = [], asleepFor = 0 } = {},
 ) {
   let current = signedInAs
+  // This page's own copy: a test that registers must not change the account of the next test
+  const account = { ...ACCOUNT }
   let unansweredChecks = asleepFor
   let healthChecks = 0
+  // Chunked uploads (ChunkedUploadService.java), by id: { id, code, filename, title, size, received }
+  const chunkedSessions = new Map()
+  const chunkedLog = [] // what the page did with them: 'init', 'chunk 0', 'status', 'cancel'...
+  let chunkDelayMs = 0
+  const CHUNK_SIZE = 4 * 1024 * 1024
   const requests = []
   const rooms = new Map(initialRooms.map((room) => [room.code, structuredClone(room)]))
   const connections = new Set()
@@ -327,6 +334,14 @@ export async function fakeBackend(
     if (typeof command.playing !== 'boolean' || !Number.isInteger(command.positionMs)) {
       return 'Invalid message'
     }
+    // Made from an older state, and someone else changed the room since: refused
+    if (
+      Number.isInteger(command.version) &&
+      command.version < room.playback.version &&
+      room.playback.updatedBy !== userId
+    ) {
+      return 'Someone else changed the playback at the same moment.'
+    }
     room.playback = {
       ...room.playback,
       playing: command.playing,
@@ -339,6 +354,106 @@ export async function fakeBackend(
     commandLog.push({ ...command, userId })
     broadcast(code, `/topic/rooms/${code}/playback`, room.playback)
     return null
+  }
+
+  /**
+   * Chunked uploads, like the real backend: the page says the file's name and size, sends the
+   * chunks (raw bodies, any order), and the chunk that completes the file makes it the room's
+   * video. As with single uploads, the sample video is served in its place.
+   */
+  async function chunkedUploadRoute(route, room, method, [first, second, index]) {
+    if (method === 'POST' && first === 'init') {
+      const { filename = '', title, size } = route.request().postDataJSON() ?? {}
+      chunkedLog.push('init')
+      if (!/\.(mp4|m4v|mov|webm|mkv|ogv)$/i.test(filename)) {
+        return problem(
+          route,
+          400,
+          'Unsupported file. Upload an MP4, M4V, MOV, WebM, MKV or OGV video',
+        )
+      }
+      const id = `upload-${chunkedSessions.size + 1}`
+      const chunkCount = Math.ceil(size / CHUNK_SIZE)
+      chunkedSessions.set(id, {
+        id,
+        code: room.code,
+        filename,
+        title,
+        size,
+        chunkCount,
+        received: new Set(),
+      })
+      return route.fulfill({ json: { uploadId: id, chunkSize: CHUNK_SIZE, chunkCount } })
+    }
+    const session = chunkedSessions.get(first)
+    if (!session || session.code !== room.code) {
+      return problem(route, 404, 'Upload not found')
+    }
+    if (method === 'DELETE') {
+      chunkedLog.push('cancel')
+      chunkedSessions.delete(session.id)
+      return route.fulfill({ status: 204 })
+    }
+    if (method === 'GET') {
+      chunkedLog.push('status')
+      return route.fulfill({
+        json: {
+          uploadId: session.id,
+          size: session.size,
+          chunkSize: CHUNK_SIZE,
+          chunkCount: session.chunkCount,
+          receivedIndexes: [...session.received].sort((a, b) => a - b),
+          complete: Boolean(session.playback),
+          ...(session.playback ? { playback: session.playback } : {}),
+        },
+      })
+    }
+    if (method === 'PUT' && second === 'chunks') {
+      const position = Number(index)
+      chunkedLog.push(`chunk ${position}`)
+      if (chunkDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, chunkDelayMs))
+      }
+      if (!chunkedSessions.has(session.id)) {
+        return route.abort('failed').catch(() => {}) // cancelled while it was arriving
+      }
+      const expected = Math.min(CHUNK_SIZE, session.size - position * CHUNK_SIZE)
+      const length = route.request().postDataBuffer()?.length ?? 0
+      if (length !== expected) {
+        return problem(route, 400, `Chunk ${position} must be ${expected} bytes, not ${length}`)
+      }
+      session.received.add(position)
+      if (session.received.size === session.chunkCount && !session.playback) {
+        const upload = {
+          id: `00000000-0000-4000-8000-${String(uploads.length + 1).padStart(12, '0')}`,
+          code: room.code,
+          filename: session.filename,
+          bytes: sampleVideo,
+        }
+        uploads.push(upload)
+        session.playback = setVideo(
+          room.code,
+          {
+            type: 'UPLOAD',
+            url: `/api/rooms/${room.code}/video/file/${upload.id}`,
+            title: session.title || session.filename.replace(/\.[^.]+$/, ''),
+          },
+          current.userId,
+        )
+      }
+      return route.fulfill({
+        json: {
+          index: position,
+          uploadedChunks: session.received.size,
+          uploadedBytes: [...session.received].reduce(
+            (sum, i) => sum + Math.min(CHUNK_SIZE, session.size - i * CHUNK_SIZE),
+            0,
+          ),
+          playback: session.received.size === session.chunkCount ? session.playback : null,
+        },
+      })
+    }
+    return problem(route, 404, 'Not found')
   }
 
   /**
@@ -430,24 +545,24 @@ export async function fakeBackend(
         })
 
       case '/api/auth/login':
-        if (body.email !== ACCOUNT.email || body.password !== ACCOUNT.password) {
+        if (body.email !== account.email || body.password !== account.password) {
           return problem(route, 401, 'Invalid email or password')
         }
         current = {
           userId: 'user-1',
-          displayName: ACCOUNT.displayName,
-          email: ACCOUNT.email,
+          displayName: account.displayName,
+          email: account.email,
           guest: false,
         }
         return route.fulfill({ json: sessionFor(current) })
 
       case '/api/auth/register':
-        if (body.email === ACCOUNT.email) {
+        if (body.email === account.email) {
           return problem(route, 409, 'Email is already registered')
         }
-        ACCOUNT.email = body.email
-        ACCOUNT.password = body.password
-        ACCOUNT.displayName = body.displayName
+        account.email = body.email
+        account.password = body.password
+        account.displayName = body.displayName
         return route.fulfill({
           status: 201,
           json: { message: 'User registered successfully', userId: 'user-1' },
@@ -469,7 +584,7 @@ export async function fakeBackend(
 
   // The video links tests paste, and YouTube's player API
   await page.route('https://videos.example/**', (route) =>
-    route.request().url() === SAMPLE_VIDEO_URL
+    route.request().url().split('?')[0] === SAMPLE_VIDEO_URL // with or without a query
       ? fulfillVideo(route, sampleVideo)
       : route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }),
   )
@@ -568,6 +683,10 @@ export async function fakeBackend(
         } catch (error) {
           return problem(route, 400, error.message)
         }
+      }
+      // Chunked uploads: init, PUT chunks/{index}, GET status, DELETE
+      if (rest[0] === 'upload' && rest.length > 1) {
+        return chunkedUploadRoute(route, room, method, rest.slice(1))
       }
       // POST /api/rooms/{code}/video/upload
       if (method === 'POST' && rest[0] === 'upload') {
@@ -671,14 +790,18 @@ export async function fakeBackend(
           }
           if (destination === `/app/rooms/${connection.code}/playback`) {
             const message = applyCommand(connection.code, body, connection.userId)
-            return message ? reply(connection, '/user/queue/errors', { message }) : undefined
+            return message
+              ? reply(connection, '/user/queue/errors', { message, destination })
+              : undefined
           }
           if (destination === `/app/rooms/${connection.code}/chat`) {
             const message = sayInChat(connection.code, body.text, {
               userId: connection.userId,
               displayName: current.displayName,
             })
-            return message ? reply(connection, '/user/queue/errors', { message }) : undefined
+            return message
+              ? reply(connection, '/user/queue/errors', { message, destination })
+              : undefined
           }
           return refuse('Not allowed to send to this destination')
         }
@@ -781,8 +904,14 @@ export async function fakeBackend(
       commandLog.pop() // not one of the page's
       refusal = before
     },
-    /** The playback commands the page sent and the server accepted: [{ playing, positionMs, userId }]. */
+    /** The playback commands the page sent and the server accepted: [{ playing, positionMs, version, userId }]. */
     commands: commandLog,
+    /** What the page did with chunked uploads, in order: 'init', 'chunk 0', 'status', 'cancel'... */
+    chunkedUploads: chunkedLog,
+    /** Every chunk of a chunked upload takes this long to arrive. */
+    uploadsSlowly(ms) {
+      chunkDelayMs = ms
+    },
     /** Where the room's video should be right now, in seconds, by the server's reckoning. */
     expectedPosition(code) {
       const { playing, positionMs, updatedAt, playbackRate } = rooms.get(code).playback

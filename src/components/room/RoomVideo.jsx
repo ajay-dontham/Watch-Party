@@ -1,5 +1,5 @@
 import { Film, Hourglass, Repeat } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { SyncedPlayer } from '@/components/room/SyncedPlayer'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,6 +11,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { ChooseVideo } from '@/components/video/ChooseVideo'
+import { useFullscreen } from '@/hooks/useFullscreen'
 import { resolveSource } from '@/services/video/sources'
 
 function EmptyState({ Icon, title, children }) {
@@ -57,8 +58,15 @@ function ChangeVideoButton({ code }) {
  * @param playback   the room's playback state (room.playback): its video, and where it is playing
  * @param canControl whether this viewer may choose the video and control its playback
  * @param connected  whether the room's live connection is up
+ *
+ * Memoized: the room page re-renders whenever someone comes or goes; the video only cares when
+ * its own props change.
  */
-export function RoomVideo({ code, playback, canControl, connected }) {
+export const RoomVideo = memo(function RoomVideo({ code, playback, canControl, connected }) {
+  // What goes full screen: it stays when the video changes (the player inside starts afresh), and
+  // so does knowing that it is full screen
+  const stageRef = useRef(null)
+  const fullscreen = useFullscreen(stageRef)
   const backendSource = playback?.source
   // A stable object for as long as the room is on the same video
   const source = useMemo(
@@ -82,13 +90,19 @@ export function RoomVideo({ code, playback, canControl, connected }) {
 
   return (
     <div>
-      <SyncedPlayer
-        key={source.key}
-        code={code}
-        source={source}
-        playback={playback}
-        canControl={canControl}
-      />
+      <div
+        ref={stageRef}
+        className="[&:fullscreen]:flex [&:fullscreen]:flex-col [&:fullscreen]:bg-black"
+      >
+        <SyncedPlayer
+          key={source.key}
+          code={code}
+          source={source}
+          playback={playback}
+          canControl={canControl}
+          fullscreen={fullscreen}
+        />
+      </div>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -105,4 +119,4 @@ export function RoomVideo({ code, playback, canControl, connected }) {
       </div>
     </div>
   )
-}
+})

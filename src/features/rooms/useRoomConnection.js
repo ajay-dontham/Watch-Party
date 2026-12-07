@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { getFreshAccessToken } from '@/features/authentication/session'
+import { getFreshAccessToken, refreshSession } from '@/features/authentication/session'
 import { applyPlaybackState, playbackTopic } from '@/features/playback/playbackCache'
 import {
   applyParticipantEvent,
@@ -63,6 +63,7 @@ export function useRoomConnection(code, { enabled }) {
     const socket = createRoomSocket({
       code,
       getAccessToken: getFreshAccessToken,
+      renewAccessToken: refreshSession,
       onStatusChange: live.setConnection,
       onConnected: () => {
         // Everything that happened while not connected: joins and leaves, who is away (the host

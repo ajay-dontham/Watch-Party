@@ -6,7 +6,8 @@ import { fakeBackend, TEST_ACCOUNT } from './support/fakeBackend'
 
 test.describe('a backend that is asleep', () => {
   test('is waited for, with a note saying so, and then signing in works', async ({ page }) => {
-    const backend = await fakeBackend(page, { asleepFor: 2 })
+    // Four checks go unanswered (about 8 seconds): the note is on screen for a while
+    const backend = await fakeBackend(page, { asleepFor: 4 })
     await page.goto('/login')
 
     const notice = page.getByText('Connecting to the server')
@@ -14,9 +15,9 @@ test.describe('a backend that is asleep', () => {
     await expect(page.getByText('can take a minute or two')).toBeVisible()
 
     // Once it answers, the page carries on: the sign-in form, and no error
-    await expect(page.getByLabel('Email')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByLabel('Email')).toBeVisible({ timeout: 20_000 })
     await expect(notice).toBeHidden()
-    expect(backend.healthChecks()).toBe(3)
+    expect(backend.healthChecks()).toBe(5)
     // Asked once whether this browser is signed in: nothing was sent before the server was up
     expect(backend.requests).toEqual(['/api/auth/refresh'])
 
@@ -27,7 +28,7 @@ test.describe('a backend that is asleep', () => {
     await expect(page.getByRole('banner').getByText('Asha')).toBeVisible()
     await expect(page.getByText("Can't reach the server")).toBeHidden()
     // Heard from it a moment ago: no second check before signing in
-    expect(backend.healthChecks()).toBe(3)
+    expect(backend.healthChecks()).toBe(5)
   })
 
   test('an awake backend is checked once, and nothing is said', async ({ page }) => {

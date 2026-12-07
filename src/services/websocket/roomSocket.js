@@ -1,4 +1,4 @@
-import { Client } from '@stomp/stompjs'
+import { Client, TickerStrategy } from '@stomp/stompjs'
 import { WS_URL } from '@/constants/config'
 
 /*
@@ -47,7 +47,18 @@ const CONNECTION_TIMEOUT_MS = 10_000
  * @param onConnected     called after every successful (re)connection
  * @param onEnded         called once with a SOCKET_END value when the connection is over for good
  */
-export function createRoomSocket({ code, getAccessToken, onStatusChange, onConnected, onEnded }) {
+/**
+ * `getAccessToken()` gives a token for connecting; `renewAccessToken()` gets a new one, used
+ * after the server refused the token it was given (it may have been revoked or expired early).
+ */
+export function createRoomSocket({
+  code,
+  getAccessToken,
+  renewAccessToken = getAccessToken,
+  onStatusChange,
+  onConnected,
+  onEnded,
+}) {
   // destination -> Set of handlers. Kept across reconnects; each destination is subscribed to
   // on the broker exactly once per connection, however many handlers listen.
   const handlers = new Map()
@@ -57,6 +68,7 @@ export function createRoomSocket({ code, getAccessToken, onStatusChange, onConne
   let lastSentTo = null
   let stopListeningToRefusals = null
   let finished = false
+  let tokenRefused = false
 
   function setStatus(status) {
     onStatusChange?.(status)
@@ -90,11 +102,16 @@ export function createRoomSocket({ code, getAccessToken, onStatusChange, onConne
     reconnectDelay: RECONNECT_DELAY_MS,
     heartbeatIncoming: HEARTBEAT_MS,
     heartbeatOutgoing: HEARTBEAT_MS,
+    // From a worker: browsers slow ordinary timers down to about once a minute in a tab that has
+    // been in the background for a while, which is slower than the server waits for a heartbeat
+    heartbeatStrategy:
+      typeof Worker === 'undefined' ? TickerStrategy.Interval : TickerStrategy.Worker,
     connectionTimeout: CONNECTION_TIMEOUT_MS,
 
     beforeConnect: async () => {
       try {
-        const token = await getAccessToken()
+        const token = tokenRefused ? await renewAccessToken() : await getAccessToken()
+        tokenRefused = false
         client.connectHeaders = { Authorization: `Bearer ${token}`, room: code }
       } catch (error) {
         if (error?.status === 401) {
@@ -119,8 +136,10 @@ export function createRoomSocket({ code, getAccessToken, onStatusChange, onConne
         end(SOCKET_END.roomClosed)
       } else if (reason.includes('Join the room')) {
         end(SOCKET_END.left) // no longer a participant
+      } else if (reason.includes('token')) {
+        tokenRefused = true // the next attempt asks for a new one instead of trying this one again
       }
-      // Anything else (such as a token that expired on the way) is retried with a fresh token
+      // Anything else is retried as it is
     },
 
     onWebSocketClose: (event) => {
@@ -200,17 +219,17 @@ export function createRoomSocket({ code, getAccessToken, onStatusChange, onConne
      * Listens for the backend refusing a message that was sent to `destination`; `handler`
      * receives its reason. Returns a function that stops listening.
      *
-     * The backend's answer says why, but not which message it is about. It comes right after
-     * that message, so it is taken to be about the destination sent to last (among those
-     * somebody listens for).
+     * The backend's answer says why, and where the refused message was sent. (A backend that
+     * does not say where is taken to mean the destination sent to last, among those somebody
+     * listens for: its answer comes right after that message.)
      */
     onRefused(destination, handler) {
       if (!refusalHandlers.has(destination)) {
         refusalHandlers.set(destination, new Set())
       }
       refusalHandlers.get(destination).add(handler)
-      stopListeningToRefusals ??= socket.subscribe(REFUSALS, ({ message }) => {
-        refusalHandlers.get(lastSentTo)?.forEach((listener) => listener(message ?? ''))
+      stopListeningToRefusals ??= socket.subscribe(REFUSALS, ({ message, destination: about }) => {
+        refusalHandlers.get(about ?? lastSentTo)?.forEach((listener) => listener(message ?? ''))
       })
 
       return () => {

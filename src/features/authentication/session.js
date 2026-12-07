@@ -1,5 +1,5 @@
 import { authApi } from '@/services/api/authApi'
-import { configureApiAuth } from '@/services/api/client'
+import { ApiError, configureApiAuth } from '@/services/api/client'
 import { queryClient } from '@/services/api/queryClient'
 import { AUTH_STATUS, useAuthStore } from '@/stores/authStore'
 
@@ -19,6 +19,9 @@ const RETRY_AFTER_NETWORK_ERROR_MS = 30_000
 
 let refreshInFlight = null
 let refreshTimer = null
+// Goes up when someone signs in or out. A refresh that started before cannot then bring back the
+// session it was renewing, or end the new one.
+let generation = 0
 
 function scheduleRefresh(delayMs) {
   clearTimeout(refreshTimer)
@@ -38,6 +41,7 @@ function beginSession(session) {
 }
 
 function endSession() {
+  generation += 1
   clearTimeout(refreshTimer)
   useAuthStore.getState().clearSession()
   queryClient.clear() // cached server data belonged to whoever was signed in
@@ -49,14 +53,26 @@ function endSession() {
  * Rejects with status 401 when there is no session any more (and signs out locally).
  */
 export function refreshSession() {
+  const startedIn = generation
   refreshInFlight ??= authApi
     .refresh()
     .then((session) => {
+      if (generation !== startedIn) {
+        // Signed out, or in as someone else, while this was on its way: its answer is stale
+        const { accessToken } = useAuthStore.getState()
+        if (accessToken) {
+          return accessToken
+        }
+        throw new ApiError({
+          status: 401,
+          message: 'Your session has ended. Please sign in again.',
+        })
+      }
       beginSession(session)
       return session.accessToken
     })
     .catch((error) => {
-      if (error.status === 401) {
+      if (error.status === 401 && generation === startedIn) {
         endSession()
       }
       throw error
@@ -91,7 +107,9 @@ export async function getFreshAccessToken() {
 }
 
 export async function signIn(credentials) {
-  beginSession(await authApi.login(credentials))
+  const session = await authApi.login(credentials)
+  generation += 1
+  beginSession(session)
   announce('signed-in')
 }
 
@@ -102,7 +120,9 @@ export async function signUp({ displayName, email, password }) {
 }
 
 export async function signInAsGuest({ displayName }) {
-  beginSession(await authApi.guest({ displayName }))
+  const session = await authApi.guest({ displayName })
+  generation += 1
+  beginSession(session)
   announce('signed-in')
 }
 
