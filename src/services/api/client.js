@@ -1,5 +1,7 @@
 import axios from 'axios'
 import { API_BASE_URL } from '@/constants/config'
+import { createServerWake } from '@/services/api/serverWake'
+import { useServerStore } from '@/stores/serverStore'
 
 /**
  * The one error type the rest of the app sees from API calls.
@@ -65,7 +67,34 @@ export const api = axios.create({
   headers: { Accept: 'application/json' },
 })
 
-api.interceptors.request.use((config) => {
+// Public, and allowed from the frontend's address like the rest of the API
+const HEALTH_PATH = '/actuator/health'
+
+/**
+ * Holds requests while a backend that went to sleep starts again (see serverWake.js). Any answer
+ * from the server shows that it is awake; tests mark it as just heard from before each test.
+ */
+export const serverWake = createServerWake({
+  check: (timeout) =>
+    api.get(HEALTH_PATH, { skipWake: true, skipAuth: true, timeout }).then(
+      () => undefined,
+      (error) => {
+        if (error.status > 0) {
+          return // it answered, with an error status: it is running
+        }
+        throw error
+      },
+    ),
+  onWaitingChange: (waking) => useServerStore.setState({ waking }),
+})
+
+// One step, so that it does not depend on the order Axios runs interceptors in: wait for the
+// server first, then add the token that is current when the request really goes out (a wait can
+// last minutes, long enough for the token to be renewed or for someone else to sign in).
+api.interceptors.request.use(async (config) => {
+  if (!config.skipWake) {
+    await serverWake.ready(config.signal)
+  }
   const token = config.skipAuth ? null : auth.getAccessToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -74,9 +103,15 @@ api.interceptors.request.use((config) => {
 })
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    serverWake.heard()
+    return response
+  },
   async (error) => {
     const { config, response } = error
+    if (response) {
+      serverWake.heard()
+    }
     const canRetry =
       response?.status === 401 && config && !config.skipAuth && !config.retriedAfterRefresh
 

@@ -1,0 +1,41 @@
+import { expect, test } from './support/test'
+import { fakeBackend, TEST_ACCOUNT } from './support/fakeBackend'
+
+// Hosts such as Render's free plan put a backend nobody used for a while to sleep, and start it
+// again on the next request. The page must wait for it instead of saying it cannot be reached.
+
+test.describe('a backend that is asleep', () => {
+  test('is waited for, with a note saying so, and then signing in works', async ({ page }) => {
+    const backend = await fakeBackend(page, { asleepFor: 2 })
+    await page.goto('/login')
+
+    const notice = page.getByText('Connecting to the server')
+    await expect(notice).toBeVisible()
+    await expect(page.getByText('can take a minute or two')).toBeVisible()
+
+    // Once it answers, the page carries on: the sign-in form, and no error
+    await expect(page.getByLabel('Email')).toBeVisible({ timeout: 15_000 })
+    await expect(notice).toBeHidden()
+    expect(backend.healthChecks()).toBe(3)
+    // Asked once whether this browser is signed in: nothing was sent before the server was up
+    expect(backend.requests).toEqual(['/api/auth/refresh'])
+
+    await page.getByLabel('Email').fill(TEST_ACCOUNT.email)
+    await page.getByLabel('Password', { exact: true }).fill(TEST_ACCOUNT.password)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+
+    await expect(page.getByRole('banner').getByText('Asha')).toBeVisible()
+    await expect(page.getByText("Can't reach the server")).toBeHidden()
+    // Heard from it a moment ago: no second check before signing in
+    expect(backend.healthChecks()).toBe(3)
+  })
+
+  test('an awake backend is checked once, and nothing is said', async ({ page }) => {
+    const backend = await fakeBackend(page)
+    await page.goto('/login')
+
+    await expect(page.getByLabel('Email')).toBeVisible()
+    expect(backend.healthChecks()).toBe(1)
+    await expect(page.getByText('Connecting to the server')).toBeHidden()
+  })
+})

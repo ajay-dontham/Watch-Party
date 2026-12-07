@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { PageSpinner } from '@/components/common/PageSpinner'
+import { ServerWakeNotice } from '@/components/layout/ServerWakeNotice'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
 
@@ -34,6 +35,7 @@ export function AppLayout() {
       </a>
 
       <SiteHeader />
+      <ServerWakeNotice />
       <main id="main" ref={main} tabIndex={-1} className="flex-1 outline-none">
         {/* While the code of a page that is downloaded on demand is on its way */}
         <Suspense fallback={<PageSpinner label="Loading…" />}>

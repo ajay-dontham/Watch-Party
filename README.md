@@ -309,6 +309,16 @@ What the backend needs for it (see its `application.properties`):
 | `SESSION_COOKIE_SAME_SITE` | `Lax` when both are on the same site (`app.` and `api.example.com`) |
 | `JWT_SECRET`               | set, so sessions survive a restart                                  |
 
+**Hosts that put the backend to sleep.** Some hosts stop a backend nobody has used for a while and
+start it again on the next request: Render's free plan does after 15 minutes, and starting takes a
+minute or more, longer than the app's 15-second limit for an answer. The app copes: when it has not
+heard from the backend for 10 minutes, it first calls `GET /actuator/health` (again every 2 seconds
+while nothing answers) and holds the real request until the backend answers, showing "Connecting to
+the server…" if that takes more than a moment. Each request is still sent only once. After 3
+minutes without an answer it gives up, and the usual "Can't reach the server" appears; for the
+next minute requests then fail straight away instead of waiting again
+(`src/services/api/serverWake.js`).
+
 The easiest setup is the frontend and the backend on one site (two subdomains, or one domain with
 `/api` and `/ws` proxied to the backend): the session cookie then works with `SameSite=Lax`. On two
 unrelated sites it needs `SameSite=None`, which browsers that block third-party cookies refuse.
@@ -352,7 +362,7 @@ catch up when their video resumes), and YouTube viewers can be up to about a sec
 | `src/services/video/`          | The players (file, HLS, YouTube) behind one contract                   |
 | `src/components/video/`        | The player, its controls, and the form to choose a video               |
 | `src/hooks/`, `src/utils/`     | Small reusable hooks and helpers                                       |
-| `src/services/api/`            | The Axios client and one module per backend area                       |
+| `src/services/api/`            | The Axios client (with `serverWake.js`), one module per backend area   |
 | `src/stores/`                  | Zustand stores: who is signed in, the open room's live state           |
 | `src/services/websocket/`      | The room's live connection (STOMP over WebSocket), clock measurement   |
 | `src/components/layout/`       | The frame around pages: header, account menu, footer                   |

@@ -224,9 +224,16 @@ function buildFrame(command, headers, body = '') {
 /**
  * Installs the fake on a page (or a whole browser context).
  * `signedInAs` starts with an existing session; `rooms` with existing rooms.
+ * `asleepFor` is how many health checks get no answer at first, as while a host that put the
+ * backend to sleep starts it again.
  */
-export async function fakeBackend(page, { signedInAs = null, rooms: initialRooms = [] } = {}) {
+export async function fakeBackend(
+  page,
+  { signedInAs = null, rooms: initialRooms = [], asleepFor = 0 } = {},
+) {
   let current = signedInAs
+  let unansweredChecks = asleepFor
+  let healthChecks = 0
   const requests = []
   const rooms = new Map(initialRooms.map((room) => [room.code, structuredClone(room)]))
   const connections = new Set()
@@ -392,6 +399,17 @@ export async function fakeBackend(page, { signedInAs = null, rooms: initialRooms
     emit(code, { type: 'ROOM_CLOSED', reason })
     closeConnections(code, CLOSE_ROOM_CLOSED)
   }
+
+  // The health check the app makes before its first request, and again after a quiet spell.
+  // (Not listed in `requests`, which tests compare with the calls they expect.)
+  await page.route('**/actuator/health', (route) => {
+    healthChecks += 1
+    if (unansweredChecks > 0) {
+      unansweredChecks -= 1
+      return route.abort('connectionrefused')
+    }
+    return route.fulfill({ json: { status: 'UP' } })
+  })
 
   await page.route('**/api/auth/*', async (route) => {
     const request = route.request()
@@ -686,6 +704,8 @@ export async function fakeBackend(page, { signedInAs = null, rooms: initialRooms
   return {
     /** Paths of the REST calls the page made. */
     requests,
+    /** How many times the page checked whether the backend is up. */
+    healthChecks: () => healthChecks,
     rooms,
     /** One entry per WebSocket the page opened: { url, connectHeaders }. */
     socketLog,

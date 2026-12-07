@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, configureApiAuth } from './client'
+import { WAKE } from './serverWake'
 
 // The network is replaced by a function: tests decide what each request "returns".
 let send
@@ -119,5 +120,54 @@ describe('api client', () => {
       status: 0,
       message: "Can't reach the server. Check your connection and try again.",
     })
+  })
+})
+
+describe('api client, with a server that may have gone to sleep', () => {
+  // Only the clock's date is fake: moving it past the quiet period makes the server "asleep"
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + WAKE.quietMs)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('checks that the server is up before sending the request, which is sent once', async () => {
+    configureApiAuth({ getAccessToken: () => 'token-1' })
+
+    await api.post('/api/rooms', {})
+
+    expect(send.mock.calls.map(([config]) => `${config.method} ${config.url}`)).toEqual([
+      'get /actuator/health',
+      'post /api/rooms',
+    ])
+    expect(send.mock.calls[0][0].headers.Authorization).toBeUndefined()
+    expect(send.mock.calls[1][0].headers.Authorization).toBe('Bearer token-1')
+  })
+
+  it('adds the token that is current once the server is up, not the one from before the wait', async () => {
+    let token = 'token-before'
+    configureApiAuth({ getAccessToken: () => token })
+    send.mockImplementationOnce((config) => {
+      token = 'token-after' // renewed (or someone else signed in) while the request waited
+      return answer(200)(config)
+    })
+
+    await api.get('/api/rooms/ABC234')
+
+    expect(send.mock.calls[1][0].headers.Authorization).toBe('Bearer token-after')
+  })
+
+  it('counts an error answer to the check as the server being up', async () => {
+    send
+      .mockImplementationOnce(answer(503, { status: 'DOWN' }))
+      .mockImplementationOnce(answer(200, { code: 'ABC234' }))
+
+    const { data } = await api.get('/api/rooms/ABC234')
+
+    expect(data).toEqual({ code: 'ABC234' })
+    expect(send).toHaveBeenCalledTimes(2)
   })
 })
