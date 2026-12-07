@@ -297,6 +297,10 @@ the backend deletes it when the room closes.
   the running Spring Boot server: sign-in, rooms, reconnecting, uploads, a real HLS stream and
   YouTube, how far apart two players are, and chat. Those scripts are not part of the repository;
   the checks they made are listed in the phase reports.
+- **Real YouTube needs a browser that is not automated.** YouTube often refuses to stream from the
+  middle of a video to a browser driven by Playwright or Selenium. It stalls, then reports error 5,
+  even on a bare page without this app. The same steps in a normal browser window play every time.
+  So check real YouTube by hand. The automated tests use a stand-in for YouTube's player.
 
 What automated tests cannot tell you: how it feels on a real phone, real Safari on a Mac or iPhone,
 and screen readers. Those are worth a manual pass before a public launch.
