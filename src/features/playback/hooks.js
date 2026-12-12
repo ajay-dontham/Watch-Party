@@ -35,11 +35,14 @@ export function useSetVideo(code, { onSuccess } = {}) {
 
 // Speed is measured over the last few seconds: long enough to smooth out chunks finishing in
 // bursts, short enough to follow a connection that gets faster or slower
-const SPEED_WINDOW_MS = 5_000
+export const SPEED_WINDOW_MS = 5_000
 const MIN_SPEED_SPAN_MS = 1_000
 
-/** How much of a file has left the browser, how fast it is going, and how long is left. */
-function statsOf(samples, total) {
+/**
+ * How much of a file has left the browser, how fast it is going, and how long is left.
+ * Also used for songs uploaded to a music room.
+ */
+export function statsOf(samples, total) {
   const latest = samples.at(-1)
   const oldest = samples[0]
   const span = latest.at - oldest.at

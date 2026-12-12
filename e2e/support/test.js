@@ -55,6 +55,18 @@ export function needsVideoPlayback(page) {
 }
 
 /**
+ * The same for sound: Playwright's WebKit for Windows refuses the sample WAV too (media error 4,
+ * measured on 8 December 2026), although it says it can play audio/wav.
+ */
+export function needsAudioPlayback(page) {
+  const browser = page.context().browser().browserType().name()
+  test.skip(
+    browser === 'webkit' && process.platform === 'win32',
+    "Playwright's WebKit for Windows cannot play the sample song",
+  )
+}
+
+/**
  * Skips the running test in WebKit when it walks through links with the Tab key. Safari's Tab
  * stops only at form fields unless the visitor changes a system setting, so where Tab lands
  * there says nothing about the page.

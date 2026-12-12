@@ -83,6 +83,124 @@ Built in ten phases, all done:
   covered, an audit of every screen for size and accessibility, and the same tests in Firefox and
   WebKit.
 
+**Music Party** (music rooms beside video rooms) is being built in further phases:
+
+- **Music phase 2**: video rooms and music rooms. The home page offers a Video Party and a Music
+  Party, a room is created as one or the other, music rooms open at `/music/{code}`, a room opened at
+  the other type's address is sent to its own, and entering a room shows a short video- or
+  music-themed transition. The music room has its people, chat, invite and leave; its player comes
+  in the next phases.
+- **Music phase 3**: the music room's player. The song that is playing with its cover (a record
+  slides out and spins while it plays), an equalizer, the progress bar, previous / play-pause /
+  next, and the listener's own volume (kept between visits). Beside it, tabs for the queue, the
+  lyrics and the people. The room's light takes the song's colour. For now the controls act on the
+  listener's own player and songs come only from the room's details: adding songs and
+  synchronized playback come next.
+- **Music phase 4**: songs from links. "Add song" looks a pasted link up as it is typed (YouTube,
+  YouTube Music, Spotify, or a link to an audio file) and shows the song, then adds it to the room's
+  shared queue, which everyone sees change live. YouTube and YouTube Music play in YouTube's player
+  and Spotify in Spotify's own player, both shown in the room; JioSaavn and Apple Music links are
+  explained (with a way to open them there) instead of added.
+- **Music phase 5**: uploading songs. "Add song" has an "Upload a file" tab: MP3, M4A, AAC, WAV,
+  FLAC, OGG or Opus up to 500 MB, chosen or dropped. The page reads the song's title, artist and
+  album from the file's own tags and its length from the browser's decoder (and warns when this
+  browser cannot play it), then uploads the file as it is, in chunks with their SHA-256, with
+  progress, speed, cancel and retry. The song joins the queue for everyone and plays from the
+  original file.
+- **Music phase 6**: synchronized playback. Play, pause, seek, next, previous and a song picked
+  from the queue happen for the whole room; everyone hears the same moment, also after joining
+  mid-song or a dropped connection. The end of a song moves the room on (and stays paused after
+  the last one). A listener whose browser wants a click first gets "Listen with the room"; the
+  stage says who changed the playback last; the people tab shows who is buffering.
+- **Music phase 7**: lyrics. The lyrics tab shows the song's lyrics from LRCLIB, credited: timed
+  lyrics light the line being sung as the room's song plays (also after a seek or a change of
+  song), plain lyrics are shown as they are, an instrumental says so. When none are found the
+  listener can search by another title or artist; when the service does not answer, try again.
+- **Music phase 8**: animation and polish. Pages fade in; the home page has drifting lights, a
+  staggered introduction, cards that follow the pointer, gleaming buttons, and copy for both
+  parties (features, steps, a way into either party at the end, the footer); a loading bar shows
+  while the next page downloads; the room entry scenes gained a progress bar and, for music,
+  sound waves. All of it stands still for people who ask for reduced motion.
+- **Music phase 9**: managing the queue. A music party says who may add songs, apart from who
+  controls the music (so everyone can suggest songs while only the host plays them). The host
+  moves songs up and down and removes any; others remove the songs they added (the one playing
+  only if they may control the music). Removing an uploaded song asks first, since its file goes
+  with it. Every change reaches everyone in the room at once.
+- **Music phase 10**: review and hardening. Play, pause and seek messages no longer carry the
+  whole queue; lyrics of the next song wait for that song's own player; a song's end is reported
+  again after a dropped connection; one room request per reconnection instead of two; an upload
+  keeps going when the dialog is asked to close or the other tab is shown; stale "Buffering"
+  badges go; the page behind a room's entry scene cannot be reached with the keyboard.
+
+## How music rooms work
+
+- A music room's songs and playback arrive in the room's details as `room.music` (the queue, the
+  current song, and where it is: `src/features/music/musicState.js`).
+- **One player per song, never replaced by anything else.** `MusicPlayerHost` runs the current
+  song's player and is keyed by the song: the queue, lyrics and people tabs, chat messages and
+  people coming and going never touch it, so the music never stops or restarts because of them.
+- The player reports its position several times a second into a store
+  (`src/stores/musicPlayerStore.js`), not React state: only what shows the position (the progress
+  bar, the lyrics) renders again with every tick, not the whole room.
+- Uploads and audio links play in an `<audio>` element, from the original file (range requests),
+  with nothing in between: the equalizer is drawn from the player's state, not from the sound, so
+  no audio processing (and no resampling) is ever added. Music players follow the same contract
+  as the video players (`src/services/video/playerState.js`); providers that need their own
+  player are added in `src/services/music/createMusicPlayer.js`.
+- **Synchronized playback** works as in video rooms, reusing the same engine
+  (`features/playback/playbackSync.js` through `useSyncedPlayback`, which takes the music
+  destination, the song's id for every command, and whether the player's speed can be nudged).
+  `MusicPlayerHost` runs it for the current song: the player follows the room's state, where the
+  song is by now by the server's clock, corrected by playing up to 10% faster or slower (an
+  `<audio>` element) or by seeking (YouTube's and Spotify's players). Play, pause and seek go to
+  `/app/rooms/{code}/music/playback` with the song and the `playbackVersion` they were made from;
+  a change of song (`useMusicController`) goes to `/music/track`, and nothing changes on screen
+  before the room's new state arrives. The player also tells the room when its song ended
+  (`/music/ended`, from listeners who may control the room; the server moves on once) and when it
+  waits for data for more than a second (`/music/buffering`). On every (re)connection the page
+  subscribes to `/app/rooms/{code}/music`, answered with the state as it is (`MUSIC_STATE_SYNC`).
+  Destinations and event types are in `features/music/musicSync.js`.
+- **Songs from links** (`AddSongDialog`): the backend recognises the link, asks the provider's
+  official metadata endpoint about it, and says whether it can be played here
+  (`POST /api/rooms/{code}/music/resolve`); adding it (`/music/queue`) is checked again on the
+  server. Changes arrive for everyone on `/topic/rooms/{code}/music` with the complete state, and
+  `features/music/musicCache.js` keeps the newest (by `queueVersion` and `playbackVersion`). A play,
+  pause, seek or change of song arrives as the playback alone (`playback`, without the queue), merged
+  into the cached music; one that goes with a newer queue than the page has means a change was
+  missed, and the room is asked for again. The room's details, when they arrive, keep the newer of
+  their music and the cached one (`useRoom`), so a slow answer never takes the room back.
+- **Who may do what** is worked out in one place, `features/music/permissions.js`, from the room's
+  `playbackControl` and `queueControl` (a music room's "who can add songs", chosen on the create
+  page; a room without it follows `playbackControl`, as before). It only decides what is shown:
+  the backend checks every action itself.
+- **Managing the queue** (`QueuePanel`, `features/music/useQueueEditing.js`): "Move … up/down"
+  sends where the song goes as the song it goes after (or the top), so others' changes at the
+  same moment cannot misplace it; "Remove …" removes (an upload asks first). One change at a
+  time: the buttons wait for the answer, which is put in the cached room at once; a song that
+  was already removed is not an error. Each row that plays a song is named "Play <title>", the
+  words it shows; who added it and its length are its description.
+- **Players by provider** (`src/services/music/`): an `<audio>` element for files and audio links;
+  the video rooms' YouTube player, unchanged, for YouTube and YouTube Music (shown, at least
+  200 by 200 pixels, as YouTube requires); Spotify's embed through its iFrame API
+  (`spotifyPlayer.js`, written against the real embed's measured behaviour: updates once a second,
+  a 30-second preview for listeners not signed in to Spotify, no volume control). JioSaavn and Apple
+  Music cannot be played: neither offers other sites a way to.
+- **Uploading songs** (`UploadSongForm`, `useUploadSong`): the video uploads' chunked uploader
+  (`services/api/chunkedUpload.js`) with `target: 'music'` and `verifyChunks`: every chunk carries
+  its SHA-256 (`Content-Digest`), which the server checks; a damaged chunk is sent again. Tags are
+  read by `features/music/audioTags.js` (ID3v2, FLAC and Ogg Vorbis comments, MP4 atoms, WAV INFO)
+  from the small parts of the file where they live; the length and whether this browser plays the
+  file come from an `<audio>` element (`audioMetadata.js`). Nothing about the file is changed.
+- **Lyrics** (`LyricsPanel`, `features/music/lyrics.js`): looked up from the backend
+  (`GET /api/rooms/{code}/music/lyrics/{trackId}`, which asks LRCLIB and keeps the answer) when
+  the lyrics tab is first opened for a song, with TanStack Query. A song that does not know its
+  length waits for its player to measure it, so the backend can find lyrics timed for this very
+  recording (not Spotify's, whose player may only know a 30-second preview). `LyricsView` shows
+  timed lyrics (the line being sung lit and kept in view, read from the player's position, so they
+  follow the room), plain lyrics (never made to look timed), an instrumental, none (with a search
+  by another name, for this listener only), or a failed lookup (with "Try again").
+- Reduced motion: the record, the equalizer and every transition stand still.
+
 ## How the app is loaded
 
 - **Only the home page comes with the app.** The room (video players, chat, live connection) and the
@@ -90,16 +208,47 @@ Built in ten phases, all done:
   stream is played. A first visit downloads about 155 kB of JavaScript (compressed) instead of 232.
 - Once the first page is on screen and the browser is idle, the other pages are fetched in the
   background, so going to them later does not wait for a download.
-- While a page's code is on its way the layout shows a spinner. If it cannot be downloaded (no
-  connection, or a new release replaced the files this tab knows about), the error page says so and
-  offers a reload (`src/routes/lazyPage.jsx`, `src/pages/RouteErrorPage.jsx`).
-- Every page names the browser tab ("Sign in Â· Watch Party", or the room's name), and going to
+- While a page's code is on its way the layout shows a loader (an equalizer, `PageSpinner`), or,
+  when the code is needed for a navigation, the page that was there stays and a slim bar runs
+  along the top of the window (`PageLoadingBar`, told by `pageDownloads` in
+  `src/routes/lazyPage.jsx`; downloads made ahead of time do not count). If it cannot be
+  downloaded (no connection, or a new release replaced the files this tab knows about), the error
+  page says so and offers a reload (`src/pages/RouteErrorPage.jsx`).
+- Every page names the browser tab ("Sign in · Watch Party", or the room's name), and going to
   another page moves the keyboard focus to it.
+
+## How the app moves
+
+- **CSS only**: keyframes in `src/styles/globals.css` (`aurora`, `shimmer`, `progress`, `ripple`,
+  `equalizer`, ...) and `tw-animate-css`, which was already there; no animation library. They
+  animate `transform` and `opacity` (cheap for the browser), and every one is behind
+  `motion-safe:`: with reduced motion asked for, nothing on the home page moves (measured: no
+  running animation), and loaders become still bars.
+- **Pages** fade in when the address changes (`AppLayout`: opacity only, since a transform would
+  move what a page fixes to the screen; `/#section` links do not count).
+- **Home page**: two soft lights drift behind the hero over a faint grid, its lines come in one
+  after another and light moves through "perfectly in sync"; the party cards come in after it,
+  lift on hover, zoom their pictures, and a soft light in the card's colour follows the pointer
+  (written straight to the card's style: moving the pointer renders nothing); the main buttons
+  gleam when pointed at (`shine` utility); feature cards and steps lift and glow on hover.
+- **Entering a room**: `RoomEntryOverlay`, drawn straight into the page's body (so a page fading
+  in cannot put it under the header): a cinema screen with a sweeping beam for a video room,
+  a spinning record with an equalizer, floating notes and sound waves for a music room, "Entering
+  Video Room…" or "Entering Music Room…", and a progress bar, full once the room is ready.
 
 ## How rooms work
 
+- A room is a **video room** (a watch party, at `/rooms/{code}`) or a **music room** (a music party,
+  at `/music/{code}`), chosen when it is created. Rooms from a backend older than room types are video
+  rooms. What differs between the two only in words lives in `src/features/rooms/experiences.js`.
 - Opening a room page joins the room (the backend ignores a repeated join), so an invite link works
-  for someone who has not joined yet. `useRoom` in `src/features/rooms/hooks.js` does this.
+  for someone who has not joined yet. `useRoom` in `src/features/rooms/hooks.js` does this, saying
+  which type the page shows: the backend refuses a room of the other type (409
+  `ROOM_TYPE_MISMATCH`, with its real type) without joining it, and the page sends the viewer to
+  the room's own address. `RoomGate` (`src/components/room/`) does all of this, and the entering,
+  ended, full and not-found screens, for both kinds of room.
+- Entering a room shows a short transition (`RoomEntryOverlay`) while the room loads underneath;
+  it never holds the room back, and with reduced motion it is still and leaves at once.
 - Room data is server state and lives in the TanStack Query cache, not in a store.
 - After joining, the page opens a live connection and room events keep that cached room up to date.
 
@@ -371,6 +520,13 @@ chat message that was not sent, or under the player.
 On the frontend's side: when one viewer's connection stalls, the others do not wait for them (they
 catch up when their video resumes), and YouTube viewers can be up to about a second apart.
 
+In music rooms: Spotify plays a 30-second preview to listeners not signed in to Spotify in that
+browser, so in one room some may hear a preview and others the whole song (a preview listener who
+may control the room moves it on when the preview ends), and Spotify seeks to whole seconds. In a
+room only the host controls, only the host's player reports the end of a song. Lyrics are LRCLIB's,
+crowd-sourced, not licensed: some songs have none, and a Spotify song (whose link gives no artist)
+needs the listener to search for it with its artist.
+
 ## Where things live
 
 | Folder                         | Contents                                                               |
@@ -380,7 +536,11 @@ catch up when their video resumes), and YouTube viewers can be up to about a sec
 | `src/pages/`                   | One component per page; `pages/home/` holds the home sections          |
 | `src/features/authentication/` | Session handling, form rules, sign-in hooks                            |
 | `src/features/rooms/`          | Room hooks (create, join, load, leave, live connection), form rules    |
-| `src/components/room/`         | Pieces of the room page: participants, invite, the synced player       |
+| `src/components/room/`         | Pieces of the room pages: entry, participants, invite, synced player   |
+| `src/components/experience/`   | The video and music artwork (CSS only) of the home page and entry      |
+| `src/components/music/`        | The music room: now playing, controls, equalizer, queue, lyrics, tabs  |
+| `src/features/music/`          | Music state, the player hook, the controls' controller, lyrics         |
+| `src/services/music/`          | Where a track plays from, and its players (audio, YouTube, Spotify)    |
 | `src/features/playback/`       | The room's video: choosing it, the player hook, keeping it in sync     |
 | `src/features/chat/`           | The chat's state and the hook that connects it to the room             |
 | `src/components/chat/`         | The chat panel: the conversation and the box to write in               |

@@ -5,28 +5,38 @@ import { api } from '@/services/api/client'
 /*
  * Rooms, as the backend returns them:
  * {
- *   code, name, hostId, hostName, createdAt,
+ *   code, name, type: 'VIDEO' | 'MUSIC', hostId, hostName, createdAt,
  *   playbackControl: 'EVERYONE' | 'HOST_ONLY',
  *   maxParticipants,
  *   participants: [{ id, displayName, guest, joinedAt, online }],   // online: connected right now
  *   hostOnline, hostGraceDeadline?,   // while the host is away: when the room closes (server time)
  *   playback: { source?, playing, positionMs, playbackRate, updatedAt, version, serverTime }
  *     source: { type: 'DIRECT_URL' | 'YOUTUBE' | 'UPLOAD', url, videoId?, title? }
+ *     (video rooms only)
+ *   serverTime   the server's clock at the response (epoch ms)
  * }
+ * A room without `type` (from a backend older than music rooms) is a video room.
  */
 
 const roomUrl = (code) => `/api/rooms/${encodeURIComponent(code)}`
 
 export const roomApi = {
-  /** Creates a room; the caller becomes its host and first participant. */
-  async create({ name, playbackControl }) {
-    const { data } = await api.post('/api/rooms', { name, playbackControl })
+  /** Creates a room of the given type ('VIDEO' or 'MUSIC'); the caller becomes its host and first participant. */
+  /** `queueControl`: for a music room, who may add songs (EVERYONE or HOST_ONLY). */
+  async create({ name, playbackControl, type, queueControl }) {
+    const { data } = await api.post('/api/rooms', { name, playbackControl, type, queueControl })
     return data
   },
 
-  /** Joins a room. Joining a room you are already in changes nothing, so this is safe to repeat. */
-  async join(code) {
-    const { data } = await api.post(`${roomUrl(code)}/join`)
+  /**
+   * Joins a room. Joining a room you are already in changes nothing, so this is safe to repeat.
+   * With a `type`, a room of the other type is refused (409, `data.code` 'ROOM_TYPE_MISMATCH' and
+   * `data.roomType` its real type) without joining it.
+   */
+  async join(code, { type } = {}) {
+    const { data } = await api.post(`${roomUrl(code)}/join`, undefined, {
+      params: type ? { type } : undefined,
+    })
     return data
   },
 

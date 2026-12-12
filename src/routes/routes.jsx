@@ -8,6 +8,7 @@ import {
   GuestPage,
   JoinRoomPage,
   LoginPage,
+  MusicRoomPage,
   RegisterPage,
   RoomPage,
 } from '@/routes/pages'
@@ -44,6 +45,7 @@ export const routes = [
           { path: PATHS.createRoom, element: <CreateRoomPage /> },
           { path: PATHS.joinRoom, element: <JoinRoomPage /> },
           { path: PATHS.room, element: <RoomPage /> },
+          { path: PATHS.musicRoom, element: <MusicRoomPage /> },
         ],
       },
 

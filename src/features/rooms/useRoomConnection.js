@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { getFreshAccessToken, refreshSession } from '@/features/authentication/session'
+import { applyMusicPlayback, applyMusicState, musicTopic } from '@/features/music/musicCache'
+import { musicStateDestination } from '@/features/music/musicSync'
 import { applyPlaybackState, playbackTopic } from '@/features/playback/playbackCache'
 import {
   applyParticipantEvent,
@@ -29,11 +31,13 @@ const ENDED_BY_EVENT = {
 /**
  * Keeps a live connection to the room for as long as the calling page is open and `enabled`
  * (the viewer has joined). For the host, this connection is what keeps the room alive.
+ * `music`: a music room, whose music state is also asked for over the connection itself, on
+ * every (re)connection: the quickest way back in step.
  *
  * Room events update the room in the query cache and the live state in `useRoomStore`, which
  * also holds the connection itself and the measured clock offset for other features to use.
  */
-export function useRoomConnection(code, { enabled }) {
+export function useRoomConnection(code, { enabled, music = false }) {
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -97,6 +101,24 @@ export function useRoomConnection(code, { enabled }) {
       catchUpAgainIfBusy()
     })
 
+    // A music room's queue and playback (nothing arrives here in a video room). The room's details,
+    // when they arrive, keep the newer of their music and the cached one (see useRoom), so no
+    // second request is needed. A playback that goes with a queue this page does not have means a
+    // change to the queue was missed: ask for the room again. A listener's buffering report
+    // carries no state, and changes nothing here
+    const applyMusicEvent = (event) => {
+      if (event?.music) {
+        applyMusicState(queryClient, code, event.music)
+      } else if (event?.playback && applyMusicPlayback(queryClient, code, event.playback)) {
+        catchUp()
+      }
+    }
+    const stopListeningToMusic = socket.subscribe(musicTopic(code), applyMusicEvent)
+    // Answered with the state as it is, each time the connection is (re)established
+    const stopAskingForMusic = music
+      ? socket.subscribe(musicStateDestination(code), applyMusicEvent)
+      : () => {}
+
     const stopListening = socket.subscribe(roomTopic(code), (event) => {
       if (isParticipantEvent(event)) {
         // Joined, left, went offline, came back
@@ -130,9 +152,11 @@ export function useRoomConnection(code, { enabled }) {
       clearTimeout(start)
       stopListening()
       stopListeningToPlayback()
+      stopListeningToMusic()
+      stopAskingForMusic()
       clock.stop()
       socket.disconnect()
       useRoomStore.getState().reset()
     }
-  }, [code, enabled, queryClient])
+  }, [code, enabled, music, queryClient])
 }

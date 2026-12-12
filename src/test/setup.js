@@ -1,9 +1,13 @@
 // Runs before every Vitest test file.
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { serverWake } from '@/services/api/client'
 import { useServerStore } from '@/stores/serverStore'
+
+// How long findBy… and waitFor wait before failing. The default (1 s) is tight when the whole suite
+// runs in parallel and a page has to load, render and enter a room; a test that passes is no slower.
+configure({ asyncUtilTimeout: 3_000 })
 
 // jsdom has no layout, so it cannot scroll; the router scrolls on every navigation
 window.scrollTo = vi.fn()

@@ -2,16 +2,16 @@ import { HOME_SECTIONS } from '@/routes/paths'
 
 const STEPS = [
   {
-    title: 'Create a room',
-    text: 'Sign in or continue as a guest, name your room and you are its host.',
+    title: 'Choose your party',
+    text: 'Start a Video Party or a Music Party, signed in or as a guest. You are its host.',
   },
   {
     title: 'Share the code',
-    text: 'Send the 6-character room code to your friends. A room holds up to four people.',
+    text: 'Send the 6-character room code or the invite link to your friends. A room holds up to four people.',
   },
   {
-    title: 'Pick a video and press play',
-    text: 'Paste a link or upload a file. From then on, everyone watches the same moment together.',
+    title: 'Press play',
+    text: 'Pick a video, or add songs to the queue. From then on, everyone gets the same moment together.',
   },
 ]
 
@@ -24,15 +24,20 @@ export function HowItWorksSection() {
     >
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
         <h2 id="how-it-works-heading" className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Watching together in three steps
+          Together in three steps
         </h2>
 
-        <ol className="mt-12 grid gap-8 md:grid-cols-3">
+        <ol className="relative mt-12 grid gap-8 md:grid-cols-3">
+          {/* The steps, joined by a line (beside each other only) */}
+          <span
+            aria-hidden
+            className="absolute top-5 right-[16%] left-5 hidden h-px bg-linear-to-r from-primary/60 via-fuchsia-400/40 to-cyan-300/30 md:block"
+          />
           {STEPS.map(({ title, text }, index) => (
-            <li key={title} className="relative">
+            <li key={title} className="group relative">
               <span
                 aria-hidden
-                className="flex size-10 items-center justify-center rounded-full border border-primary/50 bg-primary/15 font-semibold text-brand"
+                className="relative flex size-10 items-center justify-center rounded-full border border-primary/50 bg-card font-semibold text-brand transition duration-300 group-hover:border-primary group-hover:shadow-lg group-hover:shadow-primary/30 motion-safe:group-hover:scale-110"
               >
                 {index + 1}
               </span>

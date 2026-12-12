@@ -2,7 +2,7 @@ import { CanceledError } from 'axios'
 import { api, ApiError, isCancelled } from '@/services/api/client'
 
 /*
- * Large videos go to the backend in chunks:
+ * Large videos (and music rooms' songs, under /music/upload: see `target`) go to the backend in chunks:
  *
  *   POST   /api/rooms/{code}/video/upload/init                       { filename, title?, size } -> { uploadId, chunkSize, chunkCount }
  *   PUT    /api/rooms/{code}/video/upload/{uploadId}/chunks/{index}   the chunk's bytes; the chunk that completes the file answers with { playback }
@@ -13,6 +13,10 @@ import { api, ApiError, isCancelled } from '@/services/api/client'
  * server error (the server ignores a chunk it already has, and answers a repeated last chunk with
  * the same result). An upload interrupted by a closed tab or a lost connection is resumed from the
  * chunks the server already has, the next time the same file is chosen in the same room.
+ *
+ * With `verifyChunks`, every chunk carries its SHA-256 (`Content-Digest: sha-256=:<base64>:`,
+ * worked out from that chunk alone, never the whole file at once). The server checks it against
+ * what arrived and refuses a damaged chunk (code CHUNK_DIGEST_MISMATCH), which is then sent again.
  */
 
 export const CHUNKED_UPLOAD = {
@@ -28,11 +32,33 @@ export const CHUNKED_UPLOAD = {
 
 const STALLED = 'The upload stopped moving. Check your connection and try again.'
 
-const uploadsUrl = (code) => `/api/rooms/${encodeURIComponent(code)}/video/upload`
+/** Where uploads of each kind go, and the field of the last answer that says what they did to the room. */
+const TARGETS = {
+  video: { path: 'video', result: 'playback' },
+  music: { path: 'music', result: 'music' },
+}
 
-// Worth another try: no answer at all, a timeout, too many at once, or trouble on the server
+const uploadsUrl = (code, target = 'video') =>
+  `/api/rooms/${encodeURIComponent(code)}/${TARGETS[target].path}/upload`
+
+// Worth another try: no answer at all, a timeout, too many at once, trouble on the server, or a
+// chunk that arrived damaged
 const isRetryable = (error) =>
-  error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500
+  error.status === 0 ||
+  error.status === 408 ||
+  error.status === 429 ||
+  error.status >= 500 ||
+  error.data?.code === 'CHUNK_DIGEST_MISMATCH'
+
+/** A chunk's SHA-256, as a Content-Digest header value (RFC 9530). */
+export async function contentDigestOf(blob) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))
+  let binary = ''
+  digest.forEach((byte) => {
+    binary += String.fromCharCode(byte)
+  })
+  return `sha-256=:${btoa(binary)}:`
+}
 
 /** Waits, unless the signal aborts first (then rejects as cancelled). */
 function wait(ms, signal) {
@@ -55,29 +81,29 @@ function wait(ms, signal) {
 
 // ---- Remembering an upload, to resume it ------------------------------------------------------
 
-// The same file (name, size, last change) to the same room
-const savedKey = (code, file) =>
-  `watch-party.upload:${code}:${file.name}:${file.size}:${file.lastModified ?? 0}`
+// The same file (name, size, last change) to the same room, as the same kind of upload
+const savedKey = (code, file, target) =>
+  `watch-party.upload:${target === 'video' ? '' : `${target}:`}${code}:${file.name}:${file.size}:${file.lastModified ?? 0}`
 
-function loadSaved(code, file) {
+function loadSaved(code, file, target) {
   try {
-    return JSON.parse(localStorage.getItem(savedKey(code, file)))?.uploadId ?? null
+    return JSON.parse(localStorage.getItem(savedKey(code, file, target)))?.uploadId ?? null
   } catch {
     return null
   }
 }
 
-function save(code, file, uploadId) {
+function save(code, file, target, uploadId) {
   try {
-    localStorage.setItem(savedKey(code, file), JSON.stringify({ uploadId }))
+    localStorage.setItem(savedKey(code, file, target), JSON.stringify({ uploadId }))
   } catch {
     // Resuming is a convenience: without storage, an interrupted upload starts again
   }
 }
 
-function forget(code, file) {
+function forget(code, file, target) {
   try {
-    localStorage.removeItem(savedKey(code, file))
+    localStorage.removeItem(savedKey(code, file, target))
   } catch {
     // as above
   }
@@ -87,23 +113,23 @@ function forget(code, file) {
  * The upload of this file that is still on the server, if any. Only an answer that it is gone
  * (or not this person's) forgets it: after a network error it is kept, to try again later.
  */
-async function findResumable(code, file, signal) {
-  const uploadId = loadSaved(code, file)
+async function findResumable(code, file, target, signal) {
+  const uploadId = loadSaved(code, file, target)
   if (!uploadId) {
     return null
   }
   try {
-    const { data } = await api.get(`${uploadsUrl(code)}/${encodeURIComponent(uploadId)}`, {
+    const { data } = await api.get(`${uploadsUrl(code, target)}/${encodeURIComponent(uploadId)}`, {
       signal,
     })
     if (data.size !== file.size) {
-      forget(code, file)
+      forget(code, file, target)
       return null
     }
     return data
   } catch (error) {
     if (error.status === 404 || error.status === 403 || error.status === 400) {
-      forget(code, file)
+      forget(code, file, target)
       return null
     }
     throw error
@@ -116,7 +142,8 @@ async function findResumable(code, file, signal) {
  * Sends one chunk, trying again when that can help. `onBytes(n)` is told how many more bytes left
  * the browser (negative when a failed try's bytes have to be sent again).
  */
-async function sendChunk({ code, uploadId, index, blob, signal, onBytes }) {
+async function sendChunk({ code, target, uploadId, index, blob, verify, signal, onBytes }) {
+  const digest = verify ? await contentDigestOf(blob) : null
   for (let attempt = 1; ; attempt += 1) {
     const thisTry = new AbortController()
     const forward = () => thisTry.abort()
@@ -134,12 +161,15 @@ async function sendChunk({ code, uploadId, index, blob, signal, onBytes }) {
     watch()
     try {
       const { data } = await api.put(
-        `${uploadsUrl(code)}/${encodeURIComponent(uploadId)}/chunks/${index}`,
+        `${uploadsUrl(code, target)}/${encodeURIComponent(uploadId)}/chunks/${index}`,
         blob,
         {
           signal: thisTry.signal,
           timeout: 0, // a slow connection takes as long as it takes; stalls are caught above
-          headers: { 'Content-Type': 'application/octet-stream' },
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            ...(digest ? { 'Content-Digest': digest } : {}),
+          },
           onUploadProgress: ({ loaded }) => {
             onBytes(loaded - sent)
             sent = loaded
@@ -167,11 +197,23 @@ async function sendChunk({ code, uploadId, index, blob, signal, onBytes }) {
 }
 
 /**
- * Uploads `file` to room `code` in chunks and returns the room's new playback state.
+ * Uploads `file` to room `code` in chunks and returns what it did to the room: the new playback
+ * state of a video room, or (`target: 'music'`) the music of a music room.
  * `onProgress({ loaded, total })` follows the bytes as they leave; `signal` cancels (the server
- * then deletes what arrived).
+ * then deletes what arrived). `details` are sent along when the upload starts (a song's artist,
+ * album and duration); `verifyChunks` sends every chunk's SHA-256 for the server to check.
  */
-export async function uploadInChunks({ code, file, title, signal, onProgress }) {
+export async function uploadInChunks({
+  code,
+  file,
+  title,
+  signal,
+  onProgress,
+  target = 'video',
+  details = {},
+  verifyChunks = false,
+}) {
+  const resultOf = (answer) => answer?.[TARGETS[target].result]
   // Stops every chunk at once: when the caller cancels, and when one chunk fails for good
   const stopAll = new AbortController()
   const stop = () => stopAll.abort()
@@ -182,19 +224,19 @@ export async function uploadInChunks({ code, file, title, signal, onProgress }) 
 
   let uploadId = null
   try {
-    let status = await findResumable(code, file, stopAll.signal)
-    if (status?.complete && status.playback) {
-      forget(code, file) // it finished, but its answer never arrived
-      return status.playback
+    let status = await findResumable(code, file, target, stopAll.signal)
+    if (status?.complete && resultOf(status)) {
+      forget(code, file, target) // it finished, but its answer never arrived
+      return resultOf(status)
     }
     if (!status) {
       const { data } = await api.post(
-        `${uploadsUrl(code)}/init`,
-        { filename: file.name, title: title || undefined, size: file.size },
+        `${uploadsUrl(code, target)}/init`,
+        { filename: file.name, title: title || undefined, size: file.size, ...details },
         { signal: stopAll.signal },
       )
       status = { ...data, receivedIndexes: [] }
-      save(code, file, data.uploadId)
+      save(code, file, target, data.uploadId)
     }
     uploadId = status.uploadId
     const { chunkSize, chunkCount } = status
@@ -214,17 +256,19 @@ export async function uploadInChunks({ code, file, title, signal, onProgress }) 
         const index = waiting.shift()
         const answer = await sendChunk({
           code,
+          target,
           uploadId,
           index,
           blob: file.slice(index * chunkSize, index * chunkSize + sizeOf(index)),
+          verify: verifyChunks,
           signal: stopAll.signal,
           onBytes: (bytes) => {
             loaded += bytes
             report()
           },
         })
-        if (answer?.playback) {
-          finished = answer.playback
+        if (resultOf(answer)) {
+          finished = resultOf(answer)
         }
       }
     }
@@ -234,26 +278,29 @@ export async function uploadInChunks({ code, file, title, signal, onProgress }) 
 
     if (!finished) {
       // Every chunk was already there (a resumed upload): the server has the result
-      const { data } = await api.get(`${uploadsUrl(code)}/${encodeURIComponent(uploadId)}`, {
-        signal: stopAll.signal,
-      })
-      finished = data.complete ? data.playback : null
+      const { data } = await api.get(
+        `${uploadsUrl(code, target)}/${encodeURIComponent(uploadId)}`,
+        {
+          signal: stopAll.signal,
+        },
+      )
+      finished = data.complete ? resultOf(data) : null
     }
     if (!finished) {
       throw new ApiError({ status: 0, message: 'The upload did not finish. Try again.' })
     }
-    forget(code, file)
+    forget(code, file, target)
     return finished
   } catch (error) {
     stopAll.abort() // the other chunks stop too
     if (isCancelled(error) || signal?.aborted) {
-      forget(code, file)
+      forget(code, file, target)
       if (uploadId) {
         // Frees the server's disk and this person's upload slot; best effort
-        api.delete(`${uploadsUrl(code)}/${encodeURIComponent(uploadId)}`).catch(() => {})
+        api.delete(`${uploadsUrl(code, target)}/${encodeURIComponent(uploadId)}`).catch(() => {})
       }
     } else if (error.status === 404 || error.status === 400) {
-      forget(code, file) // gone, or refused for good: nothing to resume
+      forget(code, file, target) // gone, or refused for good: nothing to resume
     }
     throw error
   } finally {

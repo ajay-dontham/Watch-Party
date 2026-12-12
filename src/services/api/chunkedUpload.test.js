@@ -293,4 +293,116 @@ describe('uploadInChunks', () => {
       expect(localStorage.length).toBe(1) // still resumable next time
     })
   })
+
+  describe('songs for a music room', () => {
+    const MUSIC_UPLOADS = `/api/rooms/${CODE}/music/upload`
+    const MUSIC = { queue: [{ id: 'song-1' }], queueVersion: 1, playbackVersion: 1 }
+
+    /** A song's backend: the music upload addresses, every chunk checked against its digest. */
+    function musicBackend({ damageOnce = null } = {}) {
+      const received = new Set()
+      let damaged = false
+      return async (config) => {
+        if (config.url === `${MUSIC_UPLOADS}/init`) {
+          return ok(config, { uploadId: 'song-up', chunkSize: 4, chunkCount: 3 })
+        }
+        const chunk = config.url.match(/\/chunks\/(\d+)$/)
+        if (chunk) {
+          const index = Number(chunk[1])
+          const bytes = new Uint8Array(await config.data.arrayBuffer())
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+          const expected = `sha-256=:${btoa(String.fromCharCode(...digest))}:`
+          expect(config.headers['Content-Digest']).toBe(expected)
+          if (index === damageOnce && !damaged) {
+            damaged = true // the bytes were damaged on the way, once
+            throw new AxiosError('refused', 'ERR', config, null, {
+              status: 400,
+              data: {
+                status: 400,
+                detail: 'Chunk 1 arrived damaged. Send it again.',
+                code: 'CHUNK_DIGEST_MISMATCH',
+              },
+              headers: {},
+              config,
+            })
+          }
+          received.add(index)
+          return ok(config, {
+            index,
+            playback: null,
+            ...(received.size === 3 ? { music: MUSIC } : {}),
+          })
+        }
+        throw new Error(`unexpected request ${config.method} ${config.url}`)
+      }
+    }
+
+    const song = () =>
+      new File([Uint8Array.from({ length: 10 }, (_, i) => i + 1)], 'song.flac', {
+        type: 'audio/flac',
+      })
+
+    it('goes to the music upload, with what was read from the file, every chunk with its SHA-256', async () => {
+      server.mockImplementation(musicBackend())
+
+      const music = await uploadInChunks({
+        code: CODE,
+        file: song(),
+        title: 'Strobe',
+        target: 'music',
+        details: { artist: 'deadmau5', durationMs: 637_000 },
+        verifyChunks: true,
+      })
+
+      expect(music).toEqual(MUSIC)
+      const init = server.mock.calls[0][0]
+      expect(init.url).toBe(`${MUSIC_UPLOADS}/init`)
+      expect(JSON.parse(init.data)).toEqual({
+        filename: 'song.flac',
+        title: 'Strobe',
+        size: 10,
+        artist: 'deadmau5',
+        durationMs: 637_000,
+      })
+      expect(chunkRequests()).toHaveLength(3)
+    })
+
+    it('sends a chunk the server found damaged again', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      server.mockImplementation(musicBackend({ damageOnce: 1 }))
+
+      const music = await uploadInChunks({
+        code: CODE,
+        file: song(),
+        target: 'music',
+        verifyChunks: true,
+      })
+
+      expect(music).toEqual(MUSIC)
+      expect(chunkRequests().filter((request) => request.endsWith('/chunks/1'))).toHaveLength(2)
+      vi.useRealTimers()
+    })
+
+    it('keeps songs and videos apart when remembering an upload to resume', async () => {
+      server.mockImplementation((config) =>
+        config.url === `${MUSIC_UPLOADS}/init`
+          ? ok(config, { uploadId: 'song-up', chunkSize: 4, chunkCount: 3 })
+          : never(config),
+      )
+      const controller = new AbortController()
+      const pending = uploadInChunks({
+        code: CODE,
+        file: song(),
+        target: 'music',
+        signal: controller.signal,
+      }).catch(() => {})
+
+      await vi.waitFor(() => expect(chunkRequests().length).toBeGreaterThan(0))
+      expect(Object.keys(localStorage)).toEqual([
+        expect.stringMatching(/^watch-party\.upload:music:ABC234:song\.flac:10:/),
+      ])
+      controller.abort()
+      await pending
+    })
+  })
 })

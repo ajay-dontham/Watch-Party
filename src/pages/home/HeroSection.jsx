@@ -1,62 +1,88 @@
-import { ArrowRight, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
-import { RoomPreview } from '@/pages/home/RoomPreview'
+import { ExperienceCards } from '@/pages/home/ExperienceCards'
 import { PATHS } from '@/routes/paths'
+
+const inlineLinkClass =
+  'rounded-sm font-medium text-brand underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
+
+// Each line of the introduction comes in a moment after the one before
+const entrance =
+  'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 motion-safe:duration-700 motion-safe:fill-mode-both'
+const after = (ms) => ({ animationDelay: `${ms}ms` })
+
+/** The page's background: two soft lights drifting slowly, and a faint grid fading out. */
+function HeroBackdrop() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+      {/* Violet for video, fuchsia for music */}
+      <div className="absolute -top-40 left-[10%] h-[30rem] w-[40rem] max-w-full rounded-full bg-primary/15 blur-3xl motion-safe:animate-aurora" />
+      <div className="absolute -top-32 right-[5%] h-[26rem] w-[34rem] max-w-full rounded-full bg-fuchsia-500/10 blur-3xl motion-safe:animate-aurora-slow" />
+      <div className="absolute top-[40%] left-[35%] h-[18rem] w-[28rem] max-w-full rounded-full bg-cyan-400/5 blur-3xl motion-safe:animate-aurora-slow" />
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: 'radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px)',
+          backgroundSize: '22px 22px',
+          maskImage: 'radial-gradient(ellipse 70% 55% at 50% 0%, black 25%, transparent 75%)',
+        }}
+      />
+    </div>
+  )
+}
 
 export function HeroSection() {
   return (
-    <section className="relative overflow-hidden">
-      {/* Soft spotlight behind the headline */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-40 left-1/2 h-[32rem] w-[64rem] -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
-      />
+    <section className="relative isolate overflow-hidden">
+      <HeroBackdrop />
 
-      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
-        <div>
-          <p className="inline-flex items-center gap-2 rounded-full border bg-card/60 px-3 py-1 text-sm text-muted-foreground">
+      <div className="relative mx-auto max-w-6xl px-4 pt-16 pb-12 sm:px-6 sm:pt-24 sm:pb-16">
+        <div className="mx-auto max-w-3xl text-center">
+          <p
+            style={after(0)}
+            className={`inline-flex items-center gap-2 rounded-full border bg-card/60 px-3 py-1 text-sm text-muted-foreground backdrop-blur ${entrance}`}
+          >
             <Sparkles className="size-4 text-brand" aria-hidden />
-            Watch together, wherever you are
+            Watch and listen together, wherever you are
           </p>
 
-          <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-            Movie night,{' '}
-            <span className="bg-linear-to-r from-violet-300 to-fuchsia-300 bg-clip-text text-transparent">
+          <h1
+            style={after(90)}
+            className={`mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl ${entrance}`}
+          >
+            Movies and music,{' '}
+            <span className="bg-linear-to-r from-violet-300 via-fuchsia-300 to-cyan-200 bg-[length:200%_auto] bg-clip-text text-transparent motion-safe:animate-shimmer">
               perfectly in sync
             </span>
           </h1>
 
-          <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
-            Create a room, share the code and press play. Everyone sees the same moment at the same
-            time, in the video&apos;s original picture and sound.
-          </p>
-
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Button asChild className="h-12 px-6 text-base">
-              <Link to={PATHS.createRoom}>
-                Create a watch party
-                <ArrowRight aria-hidden />
-              </Link>
-            </Button>
-            <Button asChild variant="outline" className="h-12 px-6 text-base">
-              <Link to={PATHS.joinRoom}>Join with a code</Link>
-            </Button>
-          </div>
-
-          <p className="mt-5 text-sm text-muted-foreground">
-            No account?{' '}
-            <Link
-              to={PATHS.guest}
-              className="rounded-sm font-medium text-brand underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              Continue as a guest
-            </Link>{' '}
-            with just your name.
+          <p
+            style={after(180)}
+            className={`mx-auto mt-6 max-w-2xl text-lg text-pretty text-muted-foreground ${entrance}`}
+          >
+            Start a Video Party to watch together or a Music Party to listen together. Everyone gets
+            the same moment at the same time, in the original picture and sound.
           </p>
         </div>
 
-        <RoomPreview />
+        <div className="mt-12">
+          <ExperienceCards />
+        </div>
+
+        <p
+          style={after(520)}
+          className={`mt-8 text-center text-sm text-muted-foreground ${entrance}`}
+        >
+          Have a code?{' '}
+          <Link to={PATHS.joinRoom} className={inlineLinkClass}>
+            Join with a code
+          </Link>
+          . No account?{' '}
+          <Link to={PATHS.guest} className={inlineLinkClass}>
+            Continue as a guest
+          </Link>{' '}
+          with just your name.
+        </p>
       </div>
     </section>
   )

@@ -63,6 +63,10 @@ test.describe('hosting', () => {
 
     await page.getByRole('button', { name: 'End watch party' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Stay' }).click()
+    // As a person would: wait for the question to go away. While it fades out it still has its
+    // own "End watch party" button, and the rest of the page is hidden from the accessibility
+    // tree, so asking for that button by name too early finds the one in the closing dialog.
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
     await expect(page).toHaveURL('/rooms/NEW234')
     expect(backend.rooms.has('NEW234')).toBe(true)
 

@@ -153,6 +153,15 @@ describe('hostAwayFromRoom', () => {
     expect(hostAwayFromRoom(room, NOW)).toEqual({ closesAt: NOW + 12_000 })
   })
 
+  it("uses the room's own server time, which music rooms (without playback) also have", () => {
+    const room = {
+      hostOnline: false,
+      hostGraceDeadline: new Date(SERVER_NOW + 20_000).toISOString(),
+      serverTime: SERVER_NOW,
+    }
+    expect(hostAwayFromRoom(room, NOW)).toEqual({ closesAt: NOW + 20_000 })
+  })
+
   it('is nothing when the backend does not say (an older backend), or without a room', () => {
     expect(hostAwayFromRoom({ code: 'ABC234' }, NOW)).toBeNull()
     expect(hostAwayFromRoom({ hostOnline: false }, NOW)).toBeNull()

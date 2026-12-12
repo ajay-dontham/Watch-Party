@@ -8,12 +8,15 @@ import { useServerStore } from '@/stores/serverStore'
  *
  * `status` is the HTTP status, or 0 when the server could not be reached.
  * `message` is safe to show to the user.
+ * `data` is the backend's answer (problem details) when there was one, for errors that carry more,
+ * such as `{ code: 'ROOM_TYPE_MISMATCH', roomType }`.
  */
 export class ApiError extends Error {
-  constructor({ status, message, cause }) {
+  constructor({ status, message, cause, data = null }) {
     super(message, { cause })
     this.name = 'ApiError'
     this.status = status
+    this.data = data
   }
 }
 
@@ -36,7 +39,13 @@ function toApiError(error) {
     (typeof detail === 'string' && detail) ||
     FALLBACK_MESSAGES[status] ||
     'Something went wrong. Please try again.'
-  return new ApiError({ status, message, cause: error })
+  const data = error.response?.data
+  return new ApiError({
+    status,
+    message,
+    cause: error,
+    data: data && typeof data === 'object' ? data : null,
+  })
 }
 
 /** True for a request that was cancelled on purpose (for example when a page was left). */

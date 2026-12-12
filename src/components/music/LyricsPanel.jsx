@@ -1,0 +1,256 @@
+import { MicVocal, RotateCcw, Search } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { activeLineIndex, LYRICS_STATUS, useLyrics } from '@/features/music/lyrics'
+import { useMusicPlayerStore } from '@/stores/musicPlayerStore'
+
+/** After the listener scrolls the lyrics themselves, they are left where they put them this long. */
+const MANUAL_SCROLL_HOLD_MS = 4_000
+
+function Message({ title, children }) {
+  return (
+    <div className="flex flex-col items-center px-4 py-8 text-center">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-fuchsia-500/15">
+        <MicVocal className="size-6 text-fuchsia-300" aria-hidden />
+      </span>
+      <p className="mt-3 font-medium">{title}</p>
+      {children}
+    </div>
+  )
+}
+
+/** Who found the lyrics: they are credited wherever they are shown. */
+function Credit({ source }) {
+  if (!source) {
+    return null
+  }
+  return <p className="mt-3 text-xs text-muted-foreground">Lyrics from {source}</p>
+}
+
+const prefersReducedMotion = () =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/**
+ * Timed lyrics: the line being sung is lit and kept in the middle of the panel, also after a seek
+ * or when the song changes. The panel scrolls itself, never the page; while the listener scrolls
+ * it by hand, it leaves them be for a few seconds.
+ */
+export function SyncedLyrics({ lines }) {
+  // Only a change of line renders this again, not every tick of the player
+  const active = useMusicPlayerStore((state) =>
+    activeLineIndex(lines, state.player.currentTime * 1000),
+  )
+  const containerRef = useRef(null)
+  const lineRefs = useRef([])
+  const heldUntil = useRef(0)
+
+  useEffect(() => {
+    const container = containerRef.current
+    const line = lineRefs.current[Math.max(active, 0)]
+    if (!container || !line || Date.now() < heldUntil.current) {
+      return
+    }
+    const top = line.offsetTop - container.clientHeight / 2 + line.clientHeight / 2
+    container.scrollTo?.({ top, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
+  }, [active])
+
+  const holdScroll = () => {
+    heldUntil.current = Date.now() + MANUAL_SCROLL_HOLD_MS
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      // Scrolled by the listener, with a wheel, a finger or the keyboard
+      onWheel={holdScroll}
+      onTouchMove={holdScroll}
+      onKeyDown={holdScroll}
+      tabIndex={0}
+      role="region"
+      aria-label="Lyrics"
+      className="relative max-h-80 overflow-y-auto rounded-xl px-1 py-24 outline-none [mask-image:linear-gradient(transparent,black_20%,black_80%,transparent)] focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {lines.map((line, index) => (
+        <p
+          key={`${line.timeMs}-${index}`}
+          ref={(element) => {
+            lineRefs.current[index] = element
+          }}
+          aria-current={index === active || undefined}
+          className={`origin-left py-1.5 text-lg font-semibold tracking-tight transition-[color,opacity,transform] duration-300 motion-reduce:transition-none sm:text-xl ${
+            index === active
+              ? 'scale-[1.03] text-foreground'
+              : index < active
+                ? 'text-muted-foreground/50'
+                : 'text-muted-foreground'
+          }`}
+        >
+          {line.text || '♪'}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Looking the song up by another name: titles of videos and files are often not the song's
+ * ("track01", "Song (Official Video)"), and Spotify's links do not say who the artist is.
+ * For this listener only.
+ */
+function SearchByName({ track, search, onSearch }) {
+  const id = useId()
+  const [title, setTitle] = useState(search?.title ?? track.title ?? '')
+  const [artist, setArtist] = useState(search?.artist ?? track.artist ?? '')
+
+  const submit = (event) => {
+    event.preventDefault()
+    if (title.trim()) {
+      onSearch({ title: title.trim(), artist: artist.trim() })
+    }
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      aria-label="Search for the lyrics by name"
+      className="mt-5 grid w-full max-w-md gap-3 text-left sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+    >
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-title`}>Song</Label>
+        <Input
+          id={`${id}-title`}
+          value={title}
+          maxLength={200}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-artist`}>Artist</Label>
+        <Input
+          id={`${id}-artist`}
+          value={artist}
+          maxLength={200}
+          onChange={(event) => setArtist(event.target.value)}
+        />
+      </div>
+      <Button type="submit" variant="secondary" disabled={!title.trim()}>
+        <Search aria-hidden />
+        Search
+      </Button>
+    </form>
+  )
+}
+
+/**
+ * What the lyrics panel shows for `lyrics` (see features/music/lyrics.js). Timed lyrics follow
+ * the song; plain ones are shown as they are and are never made to look timed.
+ *
+ * @param onRetry  look again, after the lookup failed
+ * @param onSearch ({ title, artist }) look the song up by another name, after nothing was found
+ * @param search   the name looked up, when it is not the song's own
+ */
+export function LyricsView({ track, lyrics, onRetry, onSearch, search = null }) {
+  switch (lyrics.status) {
+    case LYRICS_STATUS.idle:
+      return (
+        <Message title="No song playing">
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            Lyrics show here for the song that is playing.
+          </p>
+        </Message>
+      )
+    case LYRICS_STATUS.loading:
+      return (
+        <div role="status" aria-label="Looking for the lyrics" className="space-y-3 py-6">
+          {['w-3/4', 'w-1/2', 'w-2/3', 'w-2/5'].map((width) => (
+            <span
+              key={width}
+              className={`block h-5 rounded-full bg-white/10 motion-safe:animate-pulse ${width}`}
+            />
+          ))}
+        </div>
+      )
+    case LYRICS_STATUS.synced:
+      return (
+        <div>
+          <SyncedLyrics key={track?.id} lines={lyrics.lines} />
+          <Credit source={lyrics.source} />
+        </div>
+      )
+    case LYRICS_STATUS.plain:
+      return (
+        <div>
+          <p className="text-sm text-muted-foreground">
+            These lyrics are not timed to this recording, so they do not follow along.
+          </p>
+          <p className="mt-4 max-h-80 overflow-y-auto text-lg leading-relaxed whitespace-pre-line">
+            {lyrics.text}
+          </p>
+          <Credit source={lyrics.source} />
+        </div>
+      )
+    case LYRICS_STATUS.instrumental:
+      return (
+        <Message title="An instrumental">
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            This song has no words. Enjoy the music.
+          </p>
+          <Credit source={lyrics.source} />
+        </Message>
+      )
+    case LYRICS_STATUS.unavailable:
+      return (
+        <Message title="No lyrics found">
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            {search
+              ? `Nothing for “${search.title}”${search.artist ? ` by ${search.artist}` : ''} either. The music plays on.`
+              : 'We could not find lyrics for this song. If it goes by another name, search for it.'}
+          </p>
+          {onSearch && track && <SearchByName track={track} search={search} onSearch={onSearch} />}
+        </Message>
+      )
+    case LYRICS_STATUS.error:
+    default:
+      return (
+        <Message title="Lyrics can’t be looked up right now">
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            The lyrics service did not answer. The music plays on.
+          </p>
+          {onRetry && (
+            <Button variant="secondary" className="mt-4" onClick={onRetry}>
+              <RotateCcw aria-hidden />
+              Try again
+            </Button>
+          )}
+        </Message>
+      )
+  }
+}
+
+/** The lyrics of one song; a new song starts afresh (key it by the song). */
+function SongLyrics({ code, track }) {
+  const [search, setSearch] = useState(null)
+  const { retry, ...lyrics } = useLyrics(code, track, search)
+  return (
+    <LyricsView
+      track={track}
+      lyrics={lyrics}
+      onRetry={retry}
+      onSearch={setSearch}
+      search={search}
+    />
+  )
+}
+
+/**
+ * The lyrics of the song that is playing, looked up when the panel is first opened for it. The
+ * panel only reads where the player is: opening and closing it never touches the music.
+ */
+export function LyricsPanel({ code, track }) {
+  if (!track) {
+    return <LyricsView track={null} lyrics={{ status: LYRICS_STATUS.idle }} />
+  }
+  return <SongLyrics key={track.id} code={code} track={track} />
+}

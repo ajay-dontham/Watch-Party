@@ -87,14 +87,14 @@ export function hostGraceMs(event) {
  * reconnects while the host is already away; nobody sends them the event again.
  *
  * The deadline is the server's time, so it is measured against the server's clock at that same
- * response (`playback.serverTime`), not against this device's.
+ * response (`serverTime`; older backends only sent `playback.serverTime`), not against this device's.
  */
 export function hostAwayFromRoom(room, receivedAt = Date.now()) {
   if (!room || room.hostOnline !== false || !room.hostGraceDeadline) {
     return null
   }
   const deadline = Date.parse(room.hostGraceDeadline)
-  const serverNow = room.playback?.serverTime
+  const serverNow = room.serverTime ?? room.playback?.serverTime
   const remaining = Number.isFinite(serverNow) ? deadline - serverNow : deadline - receivedAt
   return { closesAt: receivedAt + (Number.isFinite(remaining) ? Math.max(remaining, 0) : 0) }
 }

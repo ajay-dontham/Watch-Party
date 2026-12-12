@@ -38,19 +38,19 @@ function formatSeconds(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function HostAwayNotice({ closesAt }) {
+function HostAwayNotice({ closesAt, party }) {
   const seconds = useCountdown(closesAt)
   return (
     <Notice Icon={UserX}>
       <span className="font-medium">The host has disconnected.</span>{' '}
       {seconds > 0 ? (
         <>
-          The watch party ends in{' '}
+          The {party} ends in{' '}
           <span className="font-medium tabular-nums">{formatSeconds(seconds)}</span> unless they
           come back.
         </>
       ) : (
-        'The watch party is about to end.'
+        `The ${party} is about to end.`
       )}
     </Notice>
   )
@@ -58,22 +58,22 @@ function HostAwayNotice({ closesAt }) {
 
 /**
  * What is going on with the live connection, when it needs saying:
- * this page lost its connection, or the host lost theirs.
+ * this page lost its connection, or the host lost theirs. `party` names the room ("watch party").
  */
-export function RoomNotices({ connection, hostAway, isHost }) {
+export function RoomNotices({ connection, hostAway, isHost, party = 'watch party' }) {
   if (connection === SOCKET_STATUS.reconnecting) {
     return (
       <Notice Icon={LoaderCircle} spin>
         <span className="font-medium">Connection lost. Reconnecting…</span>{' '}
         {isHost
-          ? 'You are the host: if you stay disconnected, the watch party ends for everyone.'
+          ? `You are the host: if you stay disconnected, the ${party} ends for everyone.`
           : 'You will see the latest again as soon as the connection is back.'}
       </Notice>
     )
   }
   // (The host knows: they are told about their own connection, above)
   if (hostAway && !isHost) {
-    return <HostAwayNotice closesAt={hostAway.closesAt} />
+    return <HostAwayNotice closesAt={hostAway.closesAt} party={party} />
   }
   return null
 }

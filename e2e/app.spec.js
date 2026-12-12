@@ -51,6 +51,32 @@ test.describe('downloading pages on demand', () => {
       .toBe(true)
   })
 
+  test('a page whose code is still on its way shows a loading bar meanwhile', async ({ page }) => {
+    await fakeBackend(page, { signedInAs: gita })
+    // The create page's code arrives slowly, also when the app fetches it ahead of time
+    let release
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    await page.route(/\/assets\/CreateRoomPage-[\w-]+\.js$/, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto('/')
+
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: /create a music party/i })
+      .click()
+
+    // The home page stays until the next one is ready, with the bar saying it is coming
+    await expect(page.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /movies and music/i })).toBeVisible()
+    release()
+    await expect(page.getByRole('heading', { name: 'Create a music party' })).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: 'Loading the page' })).toHaveCount(0)
+  })
+
   test('going to a page whose code is already there is immediate', async ({ page }) => {
     await fakeBackend(page)
     // The app fetches the other pages once the browser is idle. (Listening from before the page

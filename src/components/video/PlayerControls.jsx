@@ -21,8 +21,16 @@ const SEEK_KEY_SECONDS = 5
  * its step, and a value that comes back different from the one React set looks to React like a
  * change by the viewer, which would seek to that rounded, outdated position. Whole numbers are
  * never rounded. Arrow keys are handled here (5 seconds; the default would be 1 ms).
+ * Also the music room's progress bar; `className` places it (the video bar's layout by default).
  */
-function SeekBar({ currentTime, duration, buffered, canSeek, onSeek }) {
+export function SeekBar({
+  currentTime,
+  duration,
+  buffered,
+  canSeek,
+  onSeek,
+  className = 'order-last basis-full sm:order-none sm:basis-auto',
+}) {
   const max = canSeek ? Math.round(duration * 1000) : 0
   const value = canSeek ? Math.min(Math.round(currentTime * 1000), max) : 0
 
@@ -44,7 +52,7 @@ function SeekBar({ currentTime, duration, buffered, canSeek, onSeek }) {
   return (
     <input
       type="range"
-      className={`${sliderClass} order-last basis-full sm:order-none sm:basis-auto`}
+      className={`${sliderClass} ${className}`}
       style={{ '--fill': percent(currentTime, duration), '--loaded': percent(buffered, duration) }}
       min={0}
       max={max}
@@ -80,7 +88,8 @@ function PlayButton({ status, onPlay, onPause, disabled }) {
   )
 }
 
-function VolumeControl({ volume, muted, onVolumeChange, onMutedChange, disabled }) {
+/** Mute and volume. Also the music room's, where the volume is the listener's own as well. */
+export function VolumeControl({ volume, muted, onVolumeChange, onMutedChange, disabled }) {
   const silent = muted || volume === 0
   const Icon = silent ? VolumeX : volume < 0.5 ? Volume1 : Volume2
   // In whole percent, for the same reason the seek bar is in whole milliseconds

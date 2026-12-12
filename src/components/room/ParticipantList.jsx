@@ -20,10 +20,22 @@ function Badge({ children, tone = 'muted' }) {
  * @param participants [{ id, displayName, guest, joinedAt, online? }]. `online: false` means the
  *                     person has no connection to the room right now (a closed tab, a lost
  *                     network). The backend removes them if they stay away for long.
+ * @param framed       in a card of its own (default), or bare, inside something that already is one
+ * @param buffering    { [id]: true } for people whose player is waiting for data (music rooms)
  */
-export function ParticipantList({ participants, hostId, currentUserId, maxParticipants }) {
+export function ParticipantList({
+  participants,
+  hostId,
+  currentUserId,
+  maxParticipants,
+  framed = true,
+  buffering = {},
+}) {
   return (
-    <section aria-labelledby="participants-heading" className="rounded-2xl border bg-card p-5">
+    <section
+      aria-labelledby="participants-heading"
+      className={framed ? 'rounded-2xl border bg-card p-5' : ''}
+    >
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="participants-heading" className="font-medium">
           In the room
@@ -52,6 +64,7 @@ export function ParticipantList({ participants, hostId, currentUserId, maxPartic
               </span>
               <span className="flex shrink-0 items-center gap-1.5">
                 {away && <Badge tone="warning">Away</Badge>}
+                {!away && buffering[id] && <Badge tone="warning">Buffering</Badge>}
                 {id === hostId && (
                   <Badge tone="brand">
                     <Crown className="mr-1 inline size-3 -translate-y-px" aria-hidden />

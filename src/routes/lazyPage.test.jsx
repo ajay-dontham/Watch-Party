@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
-import { Component, Suspense } from 'react'
+import { Component, startTransition, Suspense } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { lazyPage } from './lazyPage'
+import { lazyPage, pageDownloads } from './lazyPage'
 
 function Hello({ name = 'world' }) {
   return <p>Hello, {name}</p>
@@ -61,6 +61,25 @@ describe('lazyPage', () => {
     expect(load).toHaveBeenCalledTimes(1)
   })
 
+  it('uses React’s use() the same way before and after the download, as React requires', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { load, finish } = download()
+    const Page = lazyPage(load, 'Hello')
+    const app = (children) => <Suspense fallback={<p>Loading…</p>}>{children}</Suspense>
+    const { rerender } = render(app(<p>The page before</p>))
+
+    // Going to the page is a transition, as a navigation is: React waits for the download
+    // with the page before on screen, then renders the suspended page again in the same pass
+    await act(async () => startTransition(() => rerender(app(<Page />))))
+    expect(screen.getByText('The page before')).toBeVisible()
+    await act(async () => finish())
+
+    expect(screen.getByText('Hello, world')).toBeVisible()
+    // React (in development) says so when a component that suspended in use() no longer calls it
+    expect(errors.mock.calls.flat().map(String).join('\n')).not.toMatch(/did not call use\(\)/)
+    errors.mockRestore()
+  })
+
   it('renders at once when the page was downloaded ahead of time', async () => {
     const { load, finish } = download()
     const Page = lazyPage(load, 'Hello')
@@ -113,6 +132,37 @@ describe('lazyPage', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
     // React renders a failing component more than once; that must not start more downloads
     expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('says a page is awaited while somebody waits for it, not while it is fetched ahead', async () => {
+    const ahead = download()
+    lazyPage(ahead.load, 'Hello').preload()
+    await act(async () => {})
+    expect(pageDownloads.isAwaited()).toBe(false)
+
+    const { load, finish } = download()
+    const Page = lazyPage(load, 'Hello')
+    const told = vi.fn()
+    const stopListening = pageDownloads.subscribe(told)
+
+    await show(Page)
+    expect(pageDownloads.isAwaited()).toBe(true)
+    expect(told).toHaveBeenCalled()
+
+    await act(async () => finish())
+    expect(pageDownloads.isAwaited()).toBe(false)
+    stopListening()
+  })
+
+  it('a failed download is not awaited any more either', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { load, fail } = download()
+    const Page = lazyPage(load, 'Hello')
+
+    await show(Page)
+    await act(async () => fail(new Error('offline')))
+
+    expect(pageDownloads.isAwaited()).toBe(false)
   })
 
   it('downloads again when the page is gone to later', async () => {

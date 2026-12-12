@@ -17,9 +17,12 @@ const REFUSAL_SHOWN_MS = 6_000
  * @param kind        the player's PLAYER_KIND
  * @param state       the player's state, from useVideoPlayer
  * @param controls    the player's controls, from useVideoPlayer
+ * @param destination  where commands go (default: the video room's /app/rooms/{code}/playback)
+ * @param commandFields added to every command, for example the song it is about (music rooms)
+ * @param canNudgeRate  whether the player's speed can be adjusted finely (default: all but YouTube)
  *
  * Returns:
- *   actions   { play, pause, seek }: what the app's controls call instead of the player's own
+ *   actions   { play, pause, seek, resume }: what the app's controls call instead of the player's own
  *   canAct    whether those do anything right now (allowed to control, and connected)
  *   blocked   true while the browser refuses to start playback until the viewer clicks
  *   resume()  call from that click
@@ -27,7 +30,19 @@ const REFUSAL_SHOWN_MS = 6_000
  *
  * The component that uses this must be keyed by the video, like useVideoPlayer.
  */
-export function useSyncedPlayback({ code, playback, canControl, kind, state, controls }) {
+export function useSyncedPlayback({
+  code,
+  playback,
+  canControl,
+  kind,
+  state,
+  controls,
+  destination: customDestination,
+  commandFields,
+  canNudgeRate: customCanNudgeRate,
+}) {
+  const destination = customDestination ?? playbackDestination(code)
+  const canNudgeRate = customCanNudgeRate ?? kind !== PLAYER_KIND.youtube
   const userId = useAuthStore((auth) => auth.user?.id)
   const socket = useRoomStore((room) => room.socket)
   const connected = useRoomStore((room) => room.connection === SOCKET_STATUS.connected)
@@ -36,16 +51,19 @@ export function useSyncedPlayback({ code, playback, canControl, kind, state, con
   const [blocked, setBlocked] = useState(false)
   const [refusal, setRefusal] = useState(null)
   const sync = useRef(null)
+  // Fixed for as long as the component shows this recording, like everything the engine is made with
+  const extraFields = useRef(commandFields)
 
   // Everything this depends on stays the same for as long as the component shows this video
   useEffect(() => {
     const engine = createPlaybackSync({
       player: controls,
       userId,
-      canNudgeRate: kind !== PLAYER_KIND.youtube,
+      canNudgeRate,
       getServerNow: serverNow,
       sendCommand: (command) =>
-        useRoomStore.getState().socket?.send(playbackDestination(code), command) ?? false,
+        useRoomStore.getState().socket?.send(destination, { ...extraFields.current, ...command }) ??
+        false,
       onBlockedChange: setBlocked,
     })
     sync.current = engine
@@ -53,7 +71,7 @@ export function useSyncedPlayback({ code, playback, canControl, kind, state, con
       sync.current = null
       engine.destroy()
     }
-  }, [code, controls, kind, userId])
+  }, [destination, controls, canNudgeRate, userId])
 
   // These run after the effect above, in this order, also on the first render
   useEffect(() => {
@@ -81,7 +99,7 @@ export function useSyncedPlayback({ code, playback, canControl, kind, state, con
       return undefined
     }
     let timer = null
-    const stopListening = socket.onRefused(playbackDestination(code), (message) => {
+    const stopListening = socket.onRefused(destination, (message) => {
       sync.current?.rejected()
       setRefusal(message || 'That did not work. Try again.')
       clearTimeout(timer)
@@ -91,13 +109,14 @@ export function useSyncedPlayback({ code, playback, canControl, kind, state, con
       clearTimeout(timer)
       stopListening()
     }
-  }, [socket, code])
+  }, [socket, destination])
 
   const actions = useMemo(
     () => ({
       play: () => sync.current?.play(),
       pause: () => sync.current?.pause(),
       seek: (seconds) => sync.current?.seek(seconds),
+      resume: () => sync.current?.resume(),
     }),
     [],
   )

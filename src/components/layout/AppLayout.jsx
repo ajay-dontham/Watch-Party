@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { PageSpinner } from '@/components/common/PageSpinner'
+import { PageLoadingBar } from '@/components/layout/PageLoadingBar'
 import { ServerWakeNotice } from '@/components/layout/ServerWakeNotice'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
@@ -34,12 +35,22 @@ export function AppLayout() {
         Skip to content
       </a>
 
+      <PageLoadingBar />
       <SiteHeader />
       <ServerWakeNotice />
       <main id="main" ref={main} tabIndex={-1} className="flex-1 outline-none">
         {/* While the code of a page that is downloaded on demand is on its way */}
         <Suspense fallback={<PageSpinner label="Loading…" />}>
-          <Outlet />
+          {/*
+           * Each page fades in when the address changes (not for /#section links). Only its
+           * opacity: a transform here would move what a page fixes to the screen.
+           */}
+          <div
+            key={pathname}
+            className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300"
+          >
+            <Outlet />
+          </div>
         </Suspense>
       </main>
       <SiteFooter />

@@ -65,6 +65,7 @@ describe('creating a watch party', () => {
     expect(roomApi.create).toHaveBeenCalledWith({
       name: 'Friday movie night',
       playbackControl: 'EVERYONE',
+      type: 'VIDEO',
     })
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Friday movie night' }),
@@ -86,6 +87,7 @@ describe('creating a watch party', () => {
       expect(roomApi.create).toHaveBeenCalledWith({
         name: "Asha's watch party",
         playbackControl: 'HOST_ONLY',
+        type: 'VIDEO',
       }),
     )
     expect(await main().findByText(/only the host controls the video/i)).toBeVisible()
@@ -97,7 +99,7 @@ describe('creating a watch party', () => {
     await user.clear(screen.getByLabelText('Room name'))
     await user.click(screen.getByRole('button', { name: 'Create room' }))
 
-    expect(await screen.findByText('Give your watch party a name')).toBeVisible()
+    expect(await screen.findByText('Give your room a name')).toBeVisible()
     expect(roomApi.create).not.toHaveBeenCalled()
   })
 
@@ -123,7 +125,8 @@ describe('joining with a code', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/rooms/ABC234'))
     expect(roomApi.join).toHaveBeenCalledTimes(1)
-    expect(roomApi.join).toHaveBeenCalledWith('ABC234')
+    // Plain /join: whichever kind of room the code is for
+    expect(roomApi.join).toHaveBeenCalledWith('ABC234', { type: undefined })
     expect(await main().findByText(/hosted by asha/i)).toBeVisible()
   })
 
@@ -168,11 +171,12 @@ describe('the room page', () => {
 
     renderApp('/rooms/abc234', { as: GUEST })
 
-    expect(screen.getByRole('status')).toHaveTextContent('Entering the room')
+    expect(screen.getByRole('status')).toHaveTextContent('Entering Video Room…')
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Friday movie night' }),
     ).toBeVisible()
-    expect(roomApi.join).toHaveBeenCalledWith('ABC234')
+    // Opened as a video room: a music room with this code would not be joined
+    expect(roomApi.join).toHaveBeenCalledWith('ABC234', { type: 'VIDEO' })
     expect(main().getByText(/everyone can control the video/i)).toBeVisible()
     expect(main().getByText('2 of 4')).toBeVisible()
     expect(participants()).toEqual(['AAshaHost', 'GGitaYouGuest'])
@@ -233,7 +237,7 @@ describe('leaving', () => {
     await screen.findByRole('heading', { level: 1, name: 'Friday movie night' })
     await user.click(screen.getByRole('button', { name: 'Leave room' }))
     // Back on the home page, as a person would be before following the link again
-    await screen.findByRole('heading', { level: 1, name: /movie night, perfectly in sync/i })
+    await screen.findByRole('heading', { level: 1, name: /movies and music, perfectly in sync/i })
 
     await router.navigate('/rooms/ABC234')
 

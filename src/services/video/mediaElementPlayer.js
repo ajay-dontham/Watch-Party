@@ -2,7 +2,8 @@ import { PLAYER_STATUS } from '@/services/video/playerState'
 
 /*
  * A player built on the browser's <video> element. Shared by plain files (html5Player) and HLS
- * streams (hlsPlayer), which differ only in how the element gets its data.
+ * streams (hlsPlayer), which differ only in how the element gets its data. Music rooms use the
+ * same player with an <audio> element instead (see services/music/audioPlayer.js).
  *
  * The element plays whatever the source provides, untouched: its resolution, frame rate and audio.
  */
@@ -24,11 +25,18 @@ const EVENTS = [
   'ratechange',
 ]
 
-// MediaError.code -> what to tell the viewer
+// MediaError.code -> what to tell the viewer, or the listener
 const MEDIA_ERROR_MESSAGES = {
-  2: 'The video stopped loading. Check your connection; the link may also have expired.',
-  3: 'This video could not be decoded. The file may be damaged, or use a format this browser cannot play.',
-  4: "This video can't be played here. The link may be wrong, private or expired, or the format is one this browser does not support.",
+  video: {
+    2: 'The video stopped loading. Check your connection; the link may also have expired.',
+    3: 'This video could not be decoded. The file may be damaged, or use a format this browser cannot play.',
+    4: "This video can't be played here. The link may be wrong, private or expired, or the format is one this browser does not support.",
+  },
+  audio: {
+    2: 'The song stopped loading. Check your connection; the link may also have expired.',
+    3: 'This song could not be decoded. The file may be damaged, or use a format this browser cannot play.',
+    4: "This song can't be played here. The link may be wrong, private or expired, or the format is one this browser does not support.",
+  },
 }
 const MEDIA_ERROR_ABORTED = 1
 
@@ -46,12 +54,22 @@ function bufferedUntil(video) {
 /**
  * @param attachSource (video, fail) => cleanup. Gives the element its data. `fail(message)`
  *                     reports a problem that the element itself cannot report.
+ * @param element      'video' (default) or 'audio': which media element to play with. Either
+ *                     plays the source's bytes as they are; an <audio> element shows nothing.
  */
-export function createMediaElementPlayer(mount, onChange, attachSource) {
-  const video = document.createElement('video')
+export function createMediaElementPlayer(
+  mount,
+  onChange,
+  attachSource,
+  { element = 'video' } = {},
+) {
+  const video = document.createElement(element === 'audio' ? 'audio' : 'video')
+  const messages = MEDIA_ERROR_MESSAGES[element === 'audio' ? 'audio' : 'video']
   video.playsInline = true
   video.preload = 'auto'
-  video.className = 'h-full w-full bg-black object-contain'
+  if (element !== 'audio') {
+    video.className = 'h-full w-full bg-black object-contain'
+  }
   mount.append(video)
 
   let hasMetadata = false
@@ -112,7 +130,7 @@ export function createMediaElementPlayer(mount, onChange, attachSource) {
   function onError() {
     const code = video.error?.code
     if (code && code !== MEDIA_ERROR_ABORTED) {
-      fail(MEDIA_ERROR_MESSAGES[code] ?? MEDIA_ERROR_MESSAGES[4])
+      fail(messages[code] ?? messages[4])
     }
   }
 

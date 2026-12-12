@@ -264,4 +264,37 @@ describe('roomApi', () => {
       message: 'Room is full',
     })
   })
+
+  it('creates a music room, and joins a room only as the type asked for', async () => {
+    backendAnswers(201, { ...ROOM, type: 'MUSIC' })
+
+    await roomApi.create({ name: 'Listening party', playbackControl: 'EVERYONE', type: 'MUSIC' })
+    await roomApi.join('ABC234', { type: 'MUSIC' })
+    await roomApi.join('ABC234')
+
+    expect(request(0).data).toEqual({
+      name: 'Listening party',
+      playbackControl: 'EVERYONE',
+      type: 'MUSIC',
+    })
+    expect(request(1)).toMatchObject({ url: '/api/rooms/ABC234/join', params: { type: 'MUSIC' } })
+    // Without a type, no parameter: whichever room the code is for
+    expect(request(2).params).toBeUndefined()
+  })
+
+  it('keeps what the backend said about a room of the other type', async () => {
+    const problem = {
+      status: 409,
+      detail: 'This code belongs to a music room',
+      code: 'ROOM_TYPE_MISMATCH',
+      roomType: 'MUSIC',
+    }
+    backendAnswers(409, problem)
+
+    await expect(roomApi.join('ABC234', { type: 'VIDEO' })).rejects.toMatchObject({
+      status: 409,
+      message: 'This code belongs to a music room',
+      data: problem,
+    })
+  })
 })

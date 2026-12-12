@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import {
   fakeBackend,
+  SAMPLE_AUDIO_URL,
   SAMPLE_VIDEO_URL,
   someoneElsesRoom,
   TEST_ACCOUNT,
@@ -25,12 +26,126 @@ const CHAT = [
  * `as`: who is signed in. `room`: options for the room that exists (see someoneElsesRoom).
  */
 const SCREENS = [
-  { name: 'home', path: '/', heading: /movie night/i },
+  { name: 'home', path: '/', heading: /movies and music/i },
   { name: 'sign in', path: '/login', heading: 'Sign in' },
   { name: 'create account', path: '/register', heading: 'Create your account' },
   { name: 'guest entry', path: '/guest', heading: 'Continue as a guest' },
   { name: 'create a room', path: '/rooms/new', as: gita, heading: 'Create a watch party' },
   { name: 'join a room', path: '/join', as: gita, heading: 'Join a watch party' },
+  {
+    name: 'create a music party',
+    path: '/rooms/new?type=music',
+    as: gita,
+    heading: 'Create a music party',
+  },
+  { name: 'join a music party', path: '/join?type=music', as: gita, heading: 'Join a music party' },
+  {
+    name: 'music room playing a song',
+    path: `/music/${CODE}`,
+    as: gita,
+    room: {
+      type: 'MUSIC',
+      others: ['Meera'],
+      music: {
+        queue: [
+          {
+            id: 't1',
+            title: `A song with a very long title ${'that goes on and on '.repeat(4)}`,
+            artist: 'Somebody with a long name',
+            durationMs: 9_000,
+            source: { provider: 'DIRECT_URL', url: SAMPLE_AUDIO_URL },
+            addedBy: 'host-ravi',
+            addedByName: LONG_NAME,
+            addedAt: '2026-12-08T10:00:00Z',
+          },
+        ],
+        currentTrackId: 't1',
+        playing: false,
+        positionMs: 0,
+        playbackRate: 1,
+        playbackVersion: 1,
+        queueVersion: 1,
+      },
+    },
+    heading: "Ravi's music party",
+    ready: (page) => page.getByRole('button', { name: 'Play', exact: true }),
+  },
+  {
+    name: 'music room run by its host, with a queue to manage',
+    path: `/music/${CODE}`,
+    as: { userId: 'host-ravi', displayName: 'Ravi', guest: false },
+    room: {
+      type: 'MUSIC',
+      others: ['Meera'],
+      music: {
+        queue: [
+          ['t1', `A song with a very long title ${'that goes on and on '.repeat(4)}`, 'host-ravi'],
+          ['t2', 'Meera’s pick', 'guest-meera'],
+          ['t3', 'An upload', 'host-ravi'],
+        ].map(([id, title, addedBy]) => ({
+          id,
+          title,
+          durationMs: 9_000,
+          source:
+            id === 't3'
+              ? { provider: 'UPLOAD', url: `/api/rooms/${CODE}/music/file/${id}` }
+              : { provider: 'DIRECT_URL', url: `${SAMPLE_AUDIO_URL}?${id}` },
+          addedBy,
+          addedByName: addedBy === 'host-ravi' ? 'Ravi' : 'Meera',
+          addedAt: '2026-12-08T10:00:00Z',
+        })),
+        currentTrackId: 't1',
+        playing: false,
+        positionMs: 0,
+        playbackRate: 1,
+        playbackVersion: 1,
+        queueVersion: 3,
+      },
+    },
+    heading: "Ravi's music party",
+    ready: (page) => page.getByRole('button', { name: 'Move An upload up' }),
+  },
+  {
+    name: 'music room playing a Spotify song',
+    path: `/music/${CODE}`,
+    as: gita,
+    room: {
+      type: 'MUSIC',
+      music: {
+        queue: [
+          {
+            id: 's1',
+            title: 'Blinding Lights',
+            artworkUrl: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d0000',
+            source: {
+              provider: 'SPOTIFY',
+              url: 'https://open.spotify.com/track/0VjIjW4GlUZAMYd2vXMi3b',
+              providerId: '0VjIjW4GlUZAMYd2vXMi3b',
+            },
+            addedBy: 'host-ravi',
+            addedByName: 'Ravi',
+            addedAt: '2026-12-09T10:00:00Z',
+          },
+        ],
+        currentTrackId: 's1',
+        playing: false,
+        positionMs: 0,
+        playbackRate: 1,
+        playbackVersion: 1,
+        queueVersion: 1,
+      },
+    },
+    heading: "Ravi's music party",
+    ready: (page) => page.getByTestId('spotify-embed'),
+  },
+  {
+    name: 'music room with a conversation',
+    path: `/music/${CODE}`,
+    as: gita,
+    room: { type: 'MUSIC', others: ['Meera', LONG_NAME], chat: CHAT },
+    heading: "Ravi's music party",
+    ready: (page) => page.getByText('Live', { exact: true }),
+  },
   { name: 'page not found', path: '/no/such/page', heading: "We couldn't find that page" },
   {
     name: 'room not found',
@@ -79,6 +194,8 @@ async function open(page, screen) {
   if (screen.ready) {
     await expect(screen.ready(page)).toBeVisible()
   }
+  // The transition into a room has gone: it lies over the page while it fades out
+  await expect(page.getByText(/^Entering (Video|Music) Room…$/)).toHaveCount(0)
   return backend
 }
 
@@ -176,12 +293,31 @@ for (const viewport of VIEWPORTS) {
 
 test.describe('accessibility', () => {
   // WCAG 2.1, levels A and AA: what the automated check can verify of them
-  const scan = (page) =>
-    new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      // The videos are whatever the room chose to watch; the app has no captions to offer for them
-      .disableRules(['video-caption'])
-      .analyze()
+  /**
+   * Waits for transitions and other animations that end (a button fading from disabled to
+   * enabled, a dialog zooming in): measured halfway, colours are in between and contrast is wrong.
+   * Animations that never end (an equalizer) are left alone.
+   */
+  const settle = (page) =>
+    page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    )
+
+  const scan = async (page) => {
+    await settle(page)
+    return (
+      new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        // The videos are whatever the room chose to watch; the app has no captions to offer for them
+        .disableRules(['video-caption'])
+        .analyze()
+    )
+  }
 
   /** A readable summary, so a failure says what is wrong and where. */
   const problems = ({ violations, passes }) => {
@@ -221,6 +357,26 @@ test.describe('accessibility', () => {
     await page.getByLabel('Password', { exact: true }).fill('wrong-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page.getByRole('alert')).toContainText("email and password don't match")
+    expect(problems(await scan(page))).toEqual([])
+  })
+
+  test('adding a song, with what the link is shown, passes', async ({ page, browserName }) => {
+    skipScanInFirefox(browserName)
+    await open(
+      page,
+      SCREENS.find((screen) => screen.name === 'music room with a conversation'),
+    )
+
+    await page.getByRole('button', { name: 'Add song' }).first().click()
+    const dialog = page.getByRole('dialog', { name: 'Add a song' })
+    await dialog
+      .getByLabel('Song link')
+      .fill('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT')
+    await expect(dialog.getByText('Blinding Lights')).toBeVisible()
+    expect(problems(await scan(page))).toEqual([])
+
+    await dialog.getByLabel('Song link').fill('https://www.jiosaavn.com/song/tum-hi-ho/EToxUyFpcwQ')
+    await expect(dialog.getByRole('link', { name: 'Open in JioSaavn' })).toBeVisible()
     expect(problems(await scan(page))).toEqual([])
   })
 

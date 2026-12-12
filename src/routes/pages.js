@@ -12,8 +12,17 @@ export const GuestPage = lazyPage(() => import('@/pages/GuestPage'), 'GuestPage'
 export const CreateRoomPage = lazyPage(() => import('@/pages/CreateRoomPage'), 'CreateRoomPage')
 export const JoinRoomPage = lazyPage(() => import('@/pages/JoinRoomPage'), 'JoinRoomPage')
 export const RoomPage = lazyPage(() => import('@/pages/RoomPage'), 'RoomPage')
+export const MusicRoomPage = lazyPage(() => import('@/pages/MusicRoomPage'), 'MusicRoomPage')
 
-const PAGES = [LoginPage, RegisterPage, GuestPage, CreateRoomPage, JoinRoomPage, RoomPage]
+const PAGES = [
+  LoginPage,
+  RegisterPage,
+  GuestPage,
+  CreateRoomPage,
+  JoinRoomPage,
+  RoomPage,
+  MusicRoomPage,
+]
 
 /**
  * Downloads every page now. The app calls this once the first page is on screen and the browser

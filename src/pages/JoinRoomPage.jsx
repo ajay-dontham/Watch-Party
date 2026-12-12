@@ -1,13 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { ArrowRight } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { CardLink, FormCard } from '@/components/common/FormCard'
 import { FormError, SubmitButton } from '@/components/common/FormFeedback'
 import { FormField } from '@/components/common/FormField'
+import { Button } from '@/components/ui/button'
 import { ROOM_CODE_LENGTH } from '@/constants/rooms'
+import { experienceOf, mismatchedRoomType } from '@/features/rooms/experiences'
 import { useJoinRoom } from '@/features/rooms/hooks'
 import { joinRoomSchema } from '@/features/rooms/schemas'
-import { PATHS } from '@/routes/paths'
+import { createRoomPath, roomPathFor, roomTypeFromParam } from '@/routes/paths'
 
 function joinErrorMessage(error) {
   if (error.status === 404) {
@@ -19,9 +22,31 @@ function joinErrorMessage(error) {
   return error.message
 }
 
+/** The code is for the other kind of room: say so, and offer to open that one instead. */
+function OtherTypeNotice({ expected, actual, onOpen }) {
+  const wanted = experienceOf(expected).roomLabel.toLowerCase()
+  const found = experienceOf(actual).roomLabel
+  return (
+    <FormError>
+      <p>
+        That code is for a {found.toLowerCase()}, not a {wanted}.
+      </p>
+      <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onOpen}>
+        Open the {found.toLowerCase()}
+        <ArrowRight aria-hidden />
+      </Button>
+    </FormError>
+  )
+}
+
 export function JoinRoomPage() {
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const joinRoom = useJoinRoom()
+  // /join?type=music joins music rooms only; plain /join opens whichever kind the code is for
+  const type = roomTypeFromParam(searchParams.get('type'))
+  const experience = experienceOf(type)
+  const otherType = mismatchedRoomType(joinRoom.error)
   const {
     register,
     handleSubmit,
@@ -34,20 +59,28 @@ export function JoinRoomPage() {
 
   return (
     <FormCard
-      title="Join a watch party"
+      title={experience.join}
       description="Enter the room code the host shared with you."
       footer={
         <p>
-          No code? <CardLink to={PATHS.createRoom}>Create your own watch party</CardLink>
+          No code? <CardLink to={createRoomPath(type)}>Create your own {experience.party}</CardLink>
         </p>
       }
     >
       <form
         noValidate
         className="space-y-5"
-        onSubmit={handleSubmit(({ code }) => joinRoom.mutate(code))}
+        onSubmit={handleSubmit(({ code }) => joinRoom.mutate({ code, type: type ?? undefined }))}
       >
-        <FormError>{joinRoom.error && joinErrorMessage(joinRoom.error)}</FormError>
+        {otherType ? (
+          <OtherTypeNotice
+            expected={type}
+            actual={otherType}
+            onOpen={() => navigate(roomPathFor(otherType, joinRoom.variables.code))}
+          />
+        ) : (
+          <FormError>{joinRoom.error && joinErrorMessage(joinRoom.error)}</FormError>
+        )}
 
         <FormField
           id="code"

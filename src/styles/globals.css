@@ -71,6 +71,158 @@
   --color-warning: var(--warning);
 }
 
+/*
+ * The colour of the song a music room is playing, as a hue (0 to 359). Registered so that it can
+ * be animated: when the song changes, the room's light fades to the new colour instead of jumping.
+ */
+@property --track-hue {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 310;
+}
+
+/*
+ * Animations for the room experiences (home page cards, entering a room). Every element that uses
+ * one also has a `motion-safe:` prefix, so people who ask for reduced motion see it standing still.
+ */
+@theme {
+  --animate-equalizer: equalizer 1.1s ease-in-out infinite;
+  --animate-float-note: float-note 3s ease-in infinite;
+  --animate-screen-sweep: screen-sweep 2.4s ease-in-out infinite;
+  --animate-spin-slow: spin 8s linear infinite;
+  --animate-glow-pulse: glow-pulse 2.4s ease-in-out infinite;
+  --animate-aurora: aurora 18s ease-in-out infinite alternate;
+  --animate-aurora-slow: aurora 26s ease-in-out infinite alternate-reverse;
+  --animate-shimmer: shimmer 7s ease-in-out infinite;
+  --animate-progress: progress 1.4s ease-in-out infinite;
+  --animate-ripple: ripple 2.4s ease-out infinite;
+
+  /* A bar of a music equalizer: scaled from its bottom edge (origin-bottom) */
+  @keyframes equalizer {
+    0%,
+    100% {
+      transform: scaleY(0.25);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  /* A note that drifts up and fades */
+  @keyframes float-note {
+    0% {
+      transform: translateY(0.5rem) rotate(-8deg);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-3.5rem) rotate(12deg);
+      opacity: 0;
+    }
+  }
+
+  /* A beam of projector light crossing a screen */
+  @keyframes screen-sweep {
+    0% {
+      transform: translateX(-120%) skewX(-12deg);
+    }
+    60%,
+    100% {
+      transform: translateX(220%) skewX(-12deg);
+    }
+  }
+
+  @keyframes glow-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.06);
+    }
+  }
+
+  /* A soft light behind the page drifting slowly (transform only: cheap to animate) */
+  @keyframes aurora {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(6%, 5%, 0) scale(1.08);
+    }
+    100% {
+      transform: translate3d(-5%, 9%, 0) scale(0.95);
+    }
+  }
+
+  /* Light moving across gradient text (with a background twice as wide as the text) */
+  @keyframes shimmer {
+    0%,
+    100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+  }
+
+  /* An indeterminate progress bar: a third of the track, crossing it */
+  @keyframes progress {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(300%);
+    }
+  }
+
+  /* A sound wave: a ring that grows and fades */
+  @keyframes ripple {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.55;
+    }
+    100% {
+      transform: scale(1.35);
+      opacity: 0;
+    }
+  }
+}
+
+/*
+ * A gleam that crosses a button when it is pointed at (only for people who have not asked for
+ * reduced motion). The light passes over the label; clicks go through it.
+ */
+@utility shine {
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      110deg,
+      transparent 35%,
+      rgb(255 255 255 / 0.2) 50%,
+      transparent 65%
+    );
+    transform: translateX(-120%);
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover::after {
+      transform: translateX(120%);
+      transition: transform 700ms ease;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

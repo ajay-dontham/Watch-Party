@@ -12,11 +12,11 @@ test.describe('home page', () => {
 
     await expect(page).toHaveTitle('Watch Party')
     await expect(
-      page.getByRole('heading', { level: 1, name: /movie night, perfectly in sync/i }),
+      page.getByRole('heading', { level: 1, name: /movies and music, perfectly in sync/i }),
     ).toBeVisible()
-    await expect(
-      page.getByRole('region', { name: /everything a watch party needs/i }),
-    ).toBeVisible()
+    await expect(page.getByRole('article', { name: /watch videos together/i })).toBeVisible()
+    await expect(page.getByRole('article', { name: /listen to music together/i })).toBeVisible()
+    await expect(page.getByRole('region', { name: /everything a party needs/i })).toBeVisible()
 
     await page
       .getByRole('main')
@@ -37,9 +37,7 @@ test.describe('home page', () => {
       .click()
 
     await expect(page).toHaveURL('/#features')
-    await expect(
-      page.getByRole('heading', { name: /everything a watch party needs/i }),
-    ).toBeInViewport()
+    await expect(page.getByRole('heading', { name: /everything a party needs/i })).toBeInViewport()
   })
 
   test('an unknown address shows the not-found page inside the normal layout', async ({ page }) => {

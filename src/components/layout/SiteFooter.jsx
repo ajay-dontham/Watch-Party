@@ -16,7 +16,8 @@ export function SiteFooter() {
         <div>
           <Logo />
           <p className="mt-3 max-w-sm text-sm text-muted-foreground">
-            Watch videos together, in sync. Play only content you have the right to share.
+            Watch videos and listen to music together, in sync. Play only content you have the right
+            to share.
           </p>
         </div>
 

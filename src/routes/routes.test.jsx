@@ -37,7 +37,7 @@ describe('navigation', () => {
 
     await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Watch Party' }))
     expect(router.state.location.pathname).toBe('/')
-    expect(screen.getByRole('heading', { level: 1, name: /movie night/i })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: /movies and music/i })).toBeVisible()
   })
 
   it('shows a helpful page for an unknown address', async () => {

@@ -90,9 +90,12 @@ test.describe('sending', () => {
 
     await expect(lines(page)).toHaveCount(1)
     expect(backend.chatSent).toEqual(['first line\nsecond line'])
-    // Shown on two lines, as written
+    // Shown on two lines, as written. Asked again until the server's answer is in: before that
+    // the message's last line says "Sending…"
     const bubble = lines(page).first().locator('p').last()
-    expect(await bubble.evaluate((element) => element.innerText)).toBe('first line\nsecond line')
+    await expect
+      .poll(() => bubble.evaluate((element) => element.innerText))
+      .toBe('first line\nsecond line')
   })
 
   test('a conversation reads in the order it happened', async ({ page }) => {

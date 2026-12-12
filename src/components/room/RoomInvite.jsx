@@ -18,9 +18,12 @@ function CopyButton({ text, label, copiedLabel, Icon, ...buttonProps }) {
   )
 }
 
-/** The room code, with buttons to copy the code or a link that opens the room directly. */
-export function RoomInvite({ code }) {
-  const inviteLink = `${window.location.origin}${roomPath(code)}`
+/**
+ * The room code, with buttons to copy the code or a link that opens the room directly.
+ * `path` is the room's address in the app (its type decides it); a video room's by default.
+ */
+export function RoomInvite({ code, path = roomPath(code), party = 'watch party' }) {
+  const inviteLink = `${window.location.origin}${path}`
 
   return (
     <div>
@@ -38,7 +41,9 @@ export function RoomInvite({ code }) {
         <CopyButton text={inviteLink} label="Copy link" copiedLabel="Link copied" Icon={Link2} />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        Share either one with the friends you want to watch with.
+        {party === 'watch party'
+          ? 'Share either one with the friends you want to watch with.'
+          : 'Share either one with the friends you want to listen with.'}
       </p>
     </div>
   )
