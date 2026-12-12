@@ -199,6 +199,11 @@ Built in ten phases, all done:
   timed lyrics (the line being sung lit and kept in view, read from the player's position, so they
   follow the room), plain lyrics (never made to look timed), an instrumental, none (with a search
   by another name, for this listener only), or a failed lookup (with "Try again").
+  A Spotify song gives only its title: the backend matches it to the artist who clearly has a song
+  of that title on LRCLIB, and the panel says so ("Matched by the song’s title: …’s song. Not this
+  song?", which opens the search). While Spotify plays its 30-second preview (not signed in to
+  Premium), timed lyrics are shown as words that do not follow along (`useLyricsFollowAlong`): the
+  preview is not necessarily the song’s start.
 - Reduced motion: the record, the equalizer and every transition stand still.
 
 ## How the app is loaded

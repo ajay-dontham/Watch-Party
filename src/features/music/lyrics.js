@@ -50,15 +50,27 @@ export function activeLineIndex(lines, positionMs) {
 
 /** The backend's answer, as the panel shows it. */
 export function lyricsFromResponse(response) {
+  // The song gave only its title (a Spotify link): the lyrics are this artist's song of that title
+  const matched = response?.matchedArtist ? { matchedArtist: response.matchedArtist } : {}
   switch (response?.status) {
     case 'SYNCED':
       return response.lines?.length
-        ? { status: LYRICS_STATUS.synced, lines: response.lines, source: response.source }
+        ? {
+            status: LYRICS_STATUS.synced,
+            lines: response.lines,
+            source: response.source,
+            ...matched,
+          }
         : { status: LYRICS_STATUS.unavailable }
     case 'PLAIN':
-      return { status: LYRICS_STATUS.plain, text: response.plain ?? '', source: response.source }
+      return {
+        status: LYRICS_STATUS.plain,
+        text: response.plain ?? '',
+        source: response.source,
+        ...matched,
+      }
     case 'INSTRUMENTAL':
-      return { status: LYRICS_STATUS.instrumental, source: response.source }
+      return { status: LYRICS_STATUS.instrumental, source: response.source, ...matched }
     case 'NOT_FOUND':
       return { status: LYRICS_STATUS.unavailable }
     default:
@@ -73,6 +85,33 @@ export const lyricsKey = (code, trackId, search) => [
   search?.title ?? null,
   search?.artist ?? null,
 ]
+
+/**
+ * Longest a Spotify song lasts when its player only has the preview: listeners not signed in to
+ * Spotify Premium in this browser hear a 30-second preview (29.7 s, measured).
+ */
+export const SPOTIFY_PREVIEW_MAX_S = 35
+
+/**
+ * Whether timed lyrics may follow `track`'s player. Not while Spotify plays a preview: it is 30
+ * seconds of the song, not necessarily its start, so its position is not the song's. Only once
+ * Spotify's player says it has the whole song (until then, the words alone).
+ */
+export function useLyricsFollowAlong(track) {
+  const source = track ? resolveTrackSource(track) : null
+  const spotify = track?.source?.provider === 'SPOTIFY'
+  return useMusicPlayerStore((state) => {
+    if (!spotify) {
+      return true
+    }
+    const { duration } = state.player
+    return (
+      state.playerKey === source?.key &&
+      Number.isFinite(duration) &&
+      duration > SPOTIFY_PREVIEW_MAX_S
+    )
+  })
+}
 
 /**
  * The lyrics of `track`, the room's current song, looked up when they are first shown.

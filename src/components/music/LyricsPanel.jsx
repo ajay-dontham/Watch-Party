@@ -3,7 +3,12 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { activeLineIndex, LYRICS_STATUS, useLyrics } from '@/features/music/lyrics'
+import {
+  activeLineIndex,
+  LYRICS_STATUS,
+  useLyrics,
+  useLyricsFollowAlong,
+} from '@/features/music/lyrics'
 import { useMusicPlayerStore } from '@/stores/musicPlayerStore'
 
 /** After the listener scrolls the lyrics themselves, they are left where they put them this long. */
@@ -144,14 +149,75 @@ function SearchByName({ track, search, onSearch }) {
 }
 
 /**
+ * The song gave only its title (a Spotify link) and the lyrics are those of the artist who has a
+ * song of that title: said so, with a way to look it up by its real name if that is not it.
+ */
+function MatchedByTitle({ artist, track, search, onSearch }) {
+  const [searching, setSearching] = useState(false)
+  return (
+    <div className="mt-3 text-xs text-muted-foreground">
+      <p>
+        Matched by the song’s title: {artist}’s song.{' '}
+        {onSearch && track && !searching && (
+          <button
+            type="button"
+            className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+            onClick={() => setSearching(true)}
+          >
+            Not this song?
+          </button>
+        )}
+      </p>
+      {searching && <SearchByName track={track} search={search} onSearch={onSearch} />}
+    </div>
+  )
+}
+
+/** Timed lyrics while Spotify plays only its preview: the words, which cannot follow along. */
+function PreviewLyrics({ lines }) {
+  return (
+    <div>
+      <p className="text-sm text-muted-foreground">
+        Spotify is playing its 30-second preview, so the lyrics do not follow along. Signed in to
+        Spotify Premium in this browser, the whole song plays and they do.
+      </p>
+      <p className="mt-4 max-h-80 overflow-y-auto text-lg leading-relaxed whitespace-pre-line">
+        {lines
+          .map((line) => line.text)
+          .filter(Boolean)
+          .join('\n')}
+      </p>
+    </div>
+  )
+}
+
+/**
  * What the lyrics panel shows for `lyrics` (see features/music/lyrics.js). Timed lyrics follow
  * the song; plain ones are shown as they are and are never made to look timed.
  *
- * @param onRetry  look again, after the lookup failed
- * @param onSearch ({ title, artist }) look the song up by another name, after nothing was found
- * @param search   the name looked up, when it is not the song's own
+ * @param onRetry     look again, after the lookup failed
+ * @param onSearch    ({ title, artist }) look the song up by another name, after nothing was found
+ *                    or when the lyrics were matched by the title alone
+ * @param search      the name looked up, when it is not the song's own
+ * @param followAlong false while the player cannot be followed (Spotify's preview): timed lyrics
+ *                    are then shown as words
  */
-export function LyricsView({ track, lyrics, onRetry, onSearch, search = null }) {
+export function LyricsView({
+  track,
+  lyrics,
+  onRetry,
+  onSearch,
+  search = null,
+  followAlong = true,
+}) {
+  const matched = lyrics.matchedArtist ? (
+    <MatchedByTitle
+      artist={lyrics.matchedArtist}
+      track={track}
+      search={search}
+      onSearch={onSearch}
+    />
+  ) : null
   switch (lyrics.status) {
     case LYRICS_STATUS.idle:
       return (
@@ -175,8 +241,13 @@ export function LyricsView({ track, lyrics, onRetry, onSearch, search = null }) 
     case LYRICS_STATUS.synced:
       return (
         <div>
-          <SyncedLyrics key={track?.id} lines={lyrics.lines} />
+          {followAlong ? (
+            <SyncedLyrics key={track?.id} lines={lyrics.lines} />
+          ) : (
+            <PreviewLyrics lines={lyrics.lines} />
+          )}
           <Credit source={lyrics.source} />
+          {matched}
         </div>
       )
     case LYRICS_STATUS.plain:
@@ -189,6 +260,7 @@ export function LyricsView({ track, lyrics, onRetry, onSearch, search = null }) 
             {lyrics.text}
           </p>
           <Credit source={lyrics.source} />
+          {matched}
         </div>
       )
     case LYRICS_STATUS.instrumental:
@@ -198,6 +270,7 @@ export function LyricsView({ track, lyrics, onRetry, onSearch, search = null }) 
             This song has no words. Enjoy the music.
           </p>
           <Credit source={lyrics.source} />
+          {matched}
         </Message>
       )
     case LYRICS_STATUS.unavailable:
@@ -233,6 +306,7 @@ export function LyricsView({ track, lyrics, onRetry, onSearch, search = null }) 
 function SongLyrics({ code, track }) {
   const [search, setSearch] = useState(null)
   const { retry, ...lyrics } = useLyrics(code, track, search)
+  const followAlong = useLyricsFollowAlong(track)
   return (
     <LyricsView
       track={track}
@@ -240,6 +314,7 @@ function SongLyrics({ code, track }) {
       onRetry={retry}
       onSearch={setSearch}
       search={search}
+      followAlong={followAlong}
     />
   )
 }

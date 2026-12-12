@@ -159,3 +159,46 @@ it('a failed lookup can be tried again', async () => {
 
   expect(onRetry).toHaveBeenCalledTimes(1)
 })
+
+describe('a song known by its title alone (a Spotify link)', () => {
+  const SPOTIFY_TRACK = { id: 's1', title: 'Never Gonna Give You Up', artist: null }
+
+  it('says whose song the lyrics were matched to, and offers to search if it is not that one', async () => {
+    const user = userEvent.setup()
+    const onSearch = vi.fn()
+    render(
+      <LyricsView
+        track={SPOTIFY_TRACK}
+        lyrics={{ ...synced, matchedArtist: 'Rick Astley' }}
+        onSearch={onSearch}
+      />,
+    )
+
+    expect(screen.getByText(/Matched by the song’s title: Rick Astley’s song\./)).toBeVisible()
+    expect(screen.queryByRole('form', { name: 'Search for the lyrics by name' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Not this song?' }))
+    await user.type(screen.getByLabelText('Artist'), 'Halocene')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(onSearch).toHaveBeenCalledWith({ title: 'Never Gonna Give You Up', artist: 'Halocene' })
+  })
+
+  it('says nothing of the kind for lyrics found by the song’s own artist', () => {
+    render(<LyricsView track={TRACK} lyrics={synced} onSearch={vi.fn()} />)
+
+    expect(screen.queryByText(/Matched by the song’s title/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Not this song?' })).toBeNull()
+  })
+
+  it('while Spotify plays its preview, shows timed lyrics as words that do not follow along', () => {
+    render(<LyricsView track={SPOTIFY_TRACK} lyrics={synced} followAlong={false} />)
+    at(10)
+
+    expect(screen.getByText(/Spotify is playing its 30-second preview/)).toBeVisible()
+    expect(screen.getByText(/Waiting for a ride in the dark/)).toBeVisible()
+    expect(sung()).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Lyrics' })).toBeNull()
+    expect(screen.getByText('Lyrics from LRCLIB')).toBeVisible()
+  })
+})
