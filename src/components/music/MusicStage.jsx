@@ -178,8 +178,9 @@ export const MusicStage = memo(function MusicStage({
           {!shownPlayer && <NowPlayingArtwork track={track} />}
           {spotify && (
             <p className="mt-2 text-xs text-muted-foreground">
-              Spotify plays whole songs for listeners signed in to Spotify in this browser, and a
-              30-second preview for everyone else. It plays at your device&apos;s volume.
+              Spotify plays whole songs for listeners signed in to Spotify Premium in this browser,
+              and a 30-second preview for everyone else. It plays at your device&apos;s volume.
+              YouTube Music links and uploaded songs always play in full.
             </p>
           )}
         </div>

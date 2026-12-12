@@ -255,7 +255,11 @@ describe('the song that is playing', () => {
     expect(mount).toHaveAttribute('data-kind', 'spotify')
     expect(mount).not.toHaveClass('hidden')
     expect(audio()).toBeNull()
-    expect(stage().getByText(/30-second preview for everyone else/)).toBeVisible()
+    expect(
+      stage().getByText(
+        /signed in to Spotify Premium in this browser,\s+and a 30-second preview for everyone else/,
+      ),
+    ).toBeVisible()
     expect(stage().getByRole('slider', { name: 'Volume' })).toBeDisabled()
   })
 
