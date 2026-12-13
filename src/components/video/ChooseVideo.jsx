@@ -45,6 +45,7 @@ function LinkForm({ code, onChosen }) {
       <FormField
         id="video-title"
         label="Title (optional)"
+        hint="Left empty, the video's own title is used."
         autoComplete="off"
         error={errors.title?.message}
         {...register('title')}

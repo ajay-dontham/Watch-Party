@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { ChooseVideo } from '@/components/video/ChooseVideo'
 import { useFullscreen } from '@/hooks/useFullscreen'
-import { PLAYER_KIND, resolveSource } from '@/services/video/sources'
+import { PLAYER_KIND, resolveSource, videoName } from '@/services/video/sources'
 
 function EmptyState({ Icon, title, children }) {
   return (
@@ -175,7 +175,7 @@ export const RoomVideo = memo(function RoomVideo({ code, playback, canControl, c
       <div className="mt-7 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="line-clamp-2 font-display text-4xl leading-none font-extrabold tracking-[-0.035em] text-balance break-words">
-            {source.title ?? 'Untitled video'}
+            {videoName(backendSource)}
           </h2>
           <p className="mt-2.5 text-sm text-muted-foreground">
             {!connected

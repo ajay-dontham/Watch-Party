@@ -136,7 +136,8 @@ describe('a room with no video yet', () => {
 
     expect(await player()).toBeVisible()
     expect(fakePlayers[0].source).toMatchObject({ kind: 'youtube', videoId: 'dQw4w9WgXcQ' })
-    expect(screen.getByText('Untitled video')).toBeVisible()
+    // Chosen before the backend named videos itself: named by where it comes from
+    expect(screen.getByRole('heading', { name: 'YouTube video' })).toBeVisible()
   })
 })
 

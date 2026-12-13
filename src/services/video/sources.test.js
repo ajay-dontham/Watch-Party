@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveSource } from './sources'
+import { resolveSource, videoName } from './sources'
 
 describe('resolveSource', () => {
   it('plays a direct link in the browser, exactly as given', () => {
@@ -66,5 +66,25 @@ describe('resolveSource', () => {
   it('has nothing to play when the room has no video', () => {
     expect(resolveSource(undefined)).toBeNull()
     expect(resolveSource(null)).toBeNull()
+  })
+})
+
+describe('videoName', () => {
+  it('is the title when there is one', () => {
+    expect(videoName({ type: 'YOUTUBE', videoId: 'aqz-KE-bpKQ', title: 'Big Buck Bunny' })).toBe(
+      'Big Buck Bunny',
+    )
+  })
+
+  it.each([
+    [{ type: 'YOUTUBE', videoId: 'dQw4w9WgXcQ' }, 'YouTube video'],
+    [{ type: 'UPLOAD', url: '/api/rooms/ABC234/video/file/6f1c' }, 'Uploaded video'],
+    [
+      { type: 'DIRECT_URL', url: 'https://www.streams.example/live/master.m3u8' },
+      'Video from streams.example',
+    ],
+    [{ type: 'DIRECT_URL', url: 'not a link' }, 'Video'],
+  ])('without a title, says where the video comes from: %j', (source, name) => {
+    expect(videoName(source)).toBe(name)
   })
 })

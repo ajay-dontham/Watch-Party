@@ -57,3 +57,26 @@ export function resolveSource(source) {
     }
   }
 }
+
+/**
+ * What to call a video: its title, or, without one, where it comes from ("YouTube video", "Video
+ * from cdn.example.com"). The backend finds a title for most links; a stream named only by its
+ * playlist ("master.m3u8"), or a video chosen before it did, may still have none.
+ */
+export function videoName(source) {
+  if (source?.title) {
+    return source.title
+  }
+  switch (source?.type) {
+    case 'YOUTUBE':
+      return 'YouTube video'
+    case 'UPLOAD':
+      return 'Uploaded video'
+    default:
+      try {
+        return `Video from ${new URL(source.url).hostname.replace(/^www\./, '')}`
+      } catch {
+        return 'Video'
+      }
+  }
+}
