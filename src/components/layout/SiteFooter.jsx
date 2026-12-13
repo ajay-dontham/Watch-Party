@@ -3,7 +3,7 @@ import { Logo } from '@/components/common/Logo'
 import { HOME_SECTIONS, homeSectionPath, PATHS } from '@/routes/paths'
 
 const FOOTER_LINKS = [
-  { label: 'Features', to: homeSectionPath(HOME_SECTIONS.features) },
+  { label: 'Watch or listen', to: homeSectionPath(HOME_SECTIONS.parties) },
   { label: 'How it works', to: homeSectionPath(HOME_SECTIONS.howItWorks) },
   { label: 'Join a party', to: PATHS.joinRoom },
   { label: 'Sign in', to: PATHS.login },

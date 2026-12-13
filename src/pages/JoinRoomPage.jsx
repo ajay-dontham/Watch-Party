@@ -1,16 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useSearchParams } from 'react-router'
 import { CardLink, FormCard } from '@/components/common/FormCard'
 import { FormError, SubmitButton } from '@/components/common/FormFeedback'
 import { FormField } from '@/components/common/FormField'
+import { RoomPreviewCard } from '@/components/room/RoomPreviewCard'
 import { Button } from '@/components/ui/button'
 import { ROOM_CODE_LENGTH } from '@/constants/rooms'
 import { experienceOf, mismatchedRoomType } from '@/features/rooms/experiences'
 import { useJoinRoom } from '@/features/rooms/hooks'
+import { useRoomPreview } from '@/features/rooms/roomPreview'
 import { joinRoomSchema } from '@/features/rooms/schemas'
 import { createRoomPath, roomPathFor, roomTypeFromParam } from '@/routes/paths'
+import { normalizeRoomCode } from '@/utils/roomCode'
 
 function joinErrorMessage(error) {
   if (error.status === 404) {
@@ -50,12 +53,16 @@ export function JoinRoomPage() {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(joinRoomSchema),
     // A link like /join?code=7A4GLQ arrives with the code filled in
     defaultValues: { code: searchParams.get('code') ?? '' },
   })
+  // Once a whole code is typed: the room it opens, before joining it
+  const typed = useWatch({ control, name: 'code' })
+  const preview = useRoomPreview(normalizeRoomCode(typed))
 
   return (
     <FormCard
@@ -85,7 +92,7 @@ export function JoinRoomPage() {
         <FormField
           id="code"
           label="Room code"
-          className="font-mono text-xl tracking-[0.3em] uppercase placeholder:tracking-[0.3em]"
+          className="h-16 rounded-2xl text-center font-mono text-3xl tracking-[0.45em] md:text-3xl uppercase placeholder:tracking-[0.45em]"
           placeholder={'•'.repeat(ROOM_CODE_LENGTH)}
           autoComplete="off"
           autoCapitalize="characters"
@@ -96,6 +103,8 @@ export function JoinRoomPage() {
           error={errors.code?.message}
           {...register('code')}
         />
+
+        <RoomPreviewCard preview={preview} lead="This code opens" />
 
         <SubmitButton pending={joinRoom.isPending} pendingLabel="Joining…">
           Join room

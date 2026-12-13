@@ -3,15 +3,19 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { FormError, SubmitButton } from '@/components/common/FormFeedback'
 import { FormField } from '@/components/common/FormField'
-import { CardLink, FormCard } from '@/components/common/FormCard'
+import { AuthTabs } from '@/components/common/AuthTabs'
+import { FormCard } from '@/components/common/FormCard'
+import { RoomPreviewCard } from '@/components/room/RoomPreviewCard'
+import { roomCodeIn, useRoomPreview } from '@/features/rooms/roomPreview'
 import { useGuestSignIn } from '@/features/authentication/hooks'
-import { nextPathFrom, withNext } from '@/features/authentication/redirect'
+import { nextPathFrom } from '@/features/authentication/redirect'
 import { guestSchema } from '@/features/authentication/schemas'
-import { PATHS } from '@/routes/paths'
 
 export function GuestPage() {
   const [searchParams] = useSearchParams()
   const next = nextPathFrom(searchParams)
+  // Coming from a room's link: that room, shown before joining it
+  const preview = useRoomPreview(roomCodeIn(next))
   const guestSignIn = useGuestSignIn()
   const {
     register,
@@ -22,14 +26,10 @@ export function GuestPage() {
   // Once signed in, the route guard (SignedOutRoute) moves on to `next`
   return (
     <FormCard
-      title="Continue as a guest"
-      description="No account needed. Pick a name and you can host or join a watch party."
-      footer={
-        <p>
-          Have an account? <CardLink to={withNext(PATHS.login, next)}>Sign in</CardLink> or{' '}
-          <CardLink to={withNext(PATHS.register, next)}>create one</CardLink>
-        </p>
-      }
+      title="What should we call you?"
+      description="A name is all you need to host or join a party. No account."
+      tabs={<AuthTabs current="guest" next={next} />}
+      before={<RoomPreviewCard preview={preview} />}
     >
       <form
         noValidate

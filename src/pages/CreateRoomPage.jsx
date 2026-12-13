@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Clapperboard, Music } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { CardLink, FormCard } from '@/components/common/FormCard'
 import { FormError, SubmitButton } from '@/components/common/FormFeedback'
 import { FormField } from '@/components/common/FormField'
+import { CoverStack, VideoFrameArt } from '@/components/experience/PartyArt'
 import { PLAYBACK_CONTROL, ROOM_TYPE } from '@/constants/rooms'
 import { useAuth } from '@/features/authentication/hooks'
 import { experienceOf } from '@/features/rooms/experiences'
@@ -15,12 +15,16 @@ import { joinRoomPath, roomTypeFromParam } from '@/routes/paths'
 const TYPE_OPTIONS = [
   {
     value: ROOM_TYPE.video,
-    Icon: Clapperboard,
+    Art: VideoFrameArt,
     description: 'Watch videos together: a link, YouTube or your own file.',
   },
   {
     value: ROOM_TYPE.music,
-    Icon: Music,
+    Art: ({ className }) => (
+      <CoverStack
+        className={`${className} bg-[oklch(0.22_0.05_255)] [&>*]:top-[12%]! [&>*]:h-[76%]!`}
+      />
+    ),
     description: 'Listen to songs together, in sync.',
   },
 ]
@@ -71,7 +75,7 @@ function Choices({ legend, name, options, field }) {
               value={value}
               aria-labelledby={`${name}-${value}-label`}
               aria-describedby={`${name}-${value}-description`}
-              className="mt-1 size-4 accent-primary outline-none"
+              className="mt-1 size-4 accent-foreground outline-none"
               {...field}
             />
             <span>
@@ -94,7 +98,7 @@ function Choices({ legend, name, options, field }) {
 
 // Shared look of the choices on this form: a card around a radio button
 const choiceClass =
-  'flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors has-checked:border-primary has-checked:bg-primary/10 has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
+  'flex cursor-pointer items-start gap-3 rounded-2xl border-[1.5px] p-4 transition-colors has-checked:border-foreground has-checked:bg-white/[0.06] has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
 
 export function CreateRoomPage() {
   const { user } = useAuth()
@@ -153,30 +157,35 @@ export function CreateRoomPage() {
 
         <fieldset>
           <legend className="text-sm font-medium">What are you hosting?</legend>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {TYPE_OPTIONS.map(({ value, Icon, description }) => (
-              <label key={value} className={choiceClass}>
-                <input
-                  type="radio"
-                  value={value}
-                  aria-labelledby={`type-${value}-label`}
-                  aria-describedby={`type-${value}-description`}
-                  className="mt-1 size-4 accent-primary outline-none"
-                  {...typeField}
-                />
-                <span>
-                  <span
-                    id={`type-${value}-label`}
-                    className="flex items-center gap-1.5 text-sm font-medium"
-                  >
-                    <Icon className="size-4 text-brand" aria-hidden />
-                    {experienceOf(value).partyLabel}
-                  </span>
-                  <span
-                    id={`type-${value}-description`}
-                    className="mt-0.5 block text-sm text-muted-foreground"
-                  >
-                    {description}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {TYPE_OPTIONS.map(({ value, Art, description }) => (
+              <label
+                key={value}
+                className="flex cursor-pointer flex-col overflow-hidden rounded-2xl border-[1.5px] bg-white/[0.03] opacity-70 transition has-checked:border-foreground has-checked:bg-white/[0.06] has-checked:opacity-100 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 hover:opacity-100"
+              >
+                <Art className="aspect-video w-full" />
+                <span className="flex items-start gap-3 p-4">
+                  <input
+                    type="radio"
+                    value={value}
+                    aria-labelledby={`type-${value}-label`}
+                    aria-describedby={`type-${value}-description`}
+                    className="mt-1.5 size-4 shrink-0 accent-foreground outline-none"
+                    {...typeField}
+                  />
+                  <span>
+                    <span
+                      id={`type-${value}-label`}
+                      className="block font-display text-xl font-extrabold tracking-tight"
+                    >
+                      {experienceOf(value).partyLabel}
+                    </span>
+                    <span
+                      id={`type-${value}-description`}
+                      className="mt-0.5 block text-sm text-muted-foreground"
+                    >
+                      {description}
+                    </span>
                   </span>
                 </span>
               </label>

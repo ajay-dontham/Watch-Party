@@ -31,7 +31,7 @@ function MessageText({ text }) {
 
 const bubbleClass = (own) =>
   `max-w-[85%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap ${
-    own ? 'self-end bg-primary/25' : 'self-start bg-muted'
+    own ? 'self-end bg-room-accent/25' : 'self-start bg-muted'
   }`
 
 // Memoized: a message never changes once shown, so a new one arriving renders only itself

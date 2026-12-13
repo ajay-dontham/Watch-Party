@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ExperienceArt } from '@/components/experience/ExperienceArt'
+import { VideoFrameArt } from '@/components/experience/PartyArt'
+import { GeneratedCover } from '@/components/music/TrackArtwork'
 import { ROOM_TYPE } from '@/constants/rooms'
 import { experienceOf } from '@/features/rooms/experiences'
 
@@ -10,34 +11,44 @@ const MIN_VISIBLE_MS = 700
 const EXIT_MS = 450
 
 const SCENES = {
-  [ROOM_TYPE.video]: {
-    backdrop: 'from-violet-950/95 via-background/95 to-background',
-    bar: 'from-violet-400 to-indigo-300',
-    line: 'Dimming the lights',
-  },
-  [ROOM_TYPE.music]: {
-    backdrop: 'from-fuchsia-950/95 via-background/95 to-background',
-    bar: 'from-fuchsia-400 to-cyan-300',
-    line: 'Tuning in with everyone',
-  },
+  [ROOM_TYPE.video]: { line: 'Dimming the lights' },
+  [ROOM_TYPE.music]: { line: 'Tuning in with everyone' },
 }
+
+/** A song's cover for the music scene (the room's own song is not known yet). */
+const ENTERING_SONG = { id: 'entering', title: '' }
 
 function prefersReducedMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
-/** Sound waves leaving the music scene: rings that grow and fade, one after another. */
-function SoundWaves() {
-  return (
-    <span aria-hidden className="pointer-events-none absolute inset-0">
-      {['0s', '-0.8s', '-1.6s'].map((delay) => (
-        <span
-          key={delay}
-          style={{ animationDelay: delay }}
-          className="absolute inset-0 rounded-3xl border border-fuchsia-300/40 opacity-0 motion-safe:animate-ripple"
+/**
+ * The scene's picture: a video's frame, or a song's cover with its record sliding out and
+ * spinning. Drawn twice: sharp, and blurred far behind it, so its colours bloom into the page.
+ */
+function EnteringArt({ type }) {
+  if (type === ROOM_TYPE.music) {
+    return (
+      <span className="relative block h-44 w-64 sm:h-52 sm:w-72">
+        <span className="absolute top-[5%] left-[8%] aspect-square h-[90%] motion-safe:animate-[record-out_1.4s_cubic-bezier(.2,.9,.25,1)_both]">
+          <span
+            className="block size-full rounded-full motion-safe:animate-[spin_3s_linear_infinite]"
+            style={{
+              background: 'repeating-radial-gradient(circle, #0d0d10 0 2px, #18181d 2px 3.5px)',
+            }}
+          >
+            <span className="absolute inset-[33%] rounded-full bg-room-accent" />
+          </span>
+        </span>
+        <GeneratedCover
+          track={ENTERING_SONG}
+          className="relative aspect-square h-full w-auto rounded-md shadow-[0_30px_60px_-20px] shadow-black ring-1 ring-white/10"
         />
-      ))}
-    </span>
+      </span>
+    )
+  }
+  return (
+    <VideoFrameArt className="aspect-video w-72 rounded-xl shadow-[0_30px_60px_-20px] shadow-black sm:w-80" />
   )
 }
 
@@ -99,9 +110,9 @@ export function RoomEntryOverlay({ type, ready }) {
       // While the room loads this is what the page says; once it is ready it is only decoration
       role={ready ? undefined : 'status'}
       aria-hidden={ready || undefined}
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-linear-to-b px-6 backdrop-blur-sm ${
-        scene.backdrop
-      } ${ready ? 'pointer-events-none' : ''} ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-background px-6 ${
+        ready ? 'pointer-events-none' : ''
+      } ${
         phase === 'leaving'
           ? 'opacity-0 transition-opacity duration-[450ms] ease-out'
           : 'motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300'
@@ -114,18 +125,24 @@ export function RoomEntryOverlay({ type, ready }) {
             : ''
         }`}
       >
-        {experience.type === ROOM_TYPE.music && <SoundWaves />}
-        <ExperienceArt
-          type={experience.type}
-          className="aspect-video w-64 rounded-3xl border border-white/10 shadow-2xl shadow-black/60 sm:w-80"
-        />
-      </span>
-      <p className="mt-8 text-lg font-medium tracking-tight">{experience.entering}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{scene.line}</p>
-      {/* How far along: unknown while the room loads, full once it is ready */}
-      <span aria-hidden className="mt-6 block h-1 w-40 overflow-hidden rounded-full bg-white/10">
         <span
-          className={`block h-full rounded-full bg-linear-to-r transition-[width] duration-300 ${scene.bar} ${
+          aria-hidden
+          className="absolute -inset-1/2 -z-10 opacity-60 blur-[70px] saturate-[1.3] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-1000 [&>*]:size-full"
+        >
+          <EnteringArt type={experience.type} />
+        </span>
+        <EnteringArt type={experience.type} />
+      </span>
+      <p className="mt-9 text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
+        {scene.line}
+      </p>
+      <p className="mt-2 font-display text-3xl font-extrabold tracking-tight">
+        {experience.entering}
+      </p>
+      {/* How far along: unknown while the room loads, full once it is ready */}
+      <span aria-hidden className="mt-6 block h-0.5 w-48 overflow-hidden rounded-full bg-white/15">
+        <span
+          className={`block h-full rounded-full bg-foreground transition-[width] duration-300 ${
             ready
               ? 'w-full'
               : 'w-1/3 motion-safe:animate-progress motion-reduce:w-full motion-reduce:opacity-50'

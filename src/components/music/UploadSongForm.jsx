@@ -132,7 +132,7 @@ export function UploadSongForm({ code, onAdded, onUploadingChange }) {
 
       <div
         className={`space-y-2 rounded-xl border border-dashed p-4 transition-colors ${
-          dragging ? 'border-primary bg-primary/10' : 'border-input'
+          dragging ? 'border-foreground bg-white/[0.06]' : 'border-input'
         }`}
         onDragOver={(event) => {
           if (!uploading) {

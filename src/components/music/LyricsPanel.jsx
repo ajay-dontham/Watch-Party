@@ -17,8 +17,8 @@ const MANUAL_SCROLL_HOLD_MS = 4_000
 function Message({ title, children }) {
   return (
     <div className="flex flex-col items-center px-4 py-8 text-center">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-fuchsia-500/15">
-        <MicVocal className="size-6 text-fuchsia-300" aria-hidden />
+      <span className="flex size-12 items-center justify-center rounded-full bg-white/[0.07]">
+        <MicVocal className="size-6 text-brand" aria-hidden />
       </span>
       <p className="mt-3 font-medium">{title}</p>
       {children}
@@ -32,6 +32,29 @@ function Credit({ source }) {
     return null
   }
   return <p className="mt-3 text-xs text-muted-foreground">Lyrics from {source}</p>
+}
+
+/**
+ * The line being sung, filling from the left as it is sung (to the next line's start). It follows
+ * the player in 4% steps, so it renders about 25 times a line, not at every tick. Reduced motion:
+ * simply lit.
+ */
+function SungLine({ line, next }) {
+  const end = next?.timeMs ?? line.timeMs + 5_000
+  const progress = useMusicPlayerStore((state) => {
+    const sung = (state.player.currentTime * 1000 - line.timeMs) / Math.max(end - line.timeMs, 1)
+    return Math.round(Math.min(Math.max(sung, 0), 1) * 25) * 4
+  })
+  return (
+    <span
+      className="bg-clip-text text-transparent motion-reduce:bg-none! motion-reduce:text-foreground"
+      style={{
+        backgroundImage: `linear-gradient(90deg, var(--foreground) ${progress}%, oklch(0.96 0.012 75 / 0.42) ${progress}%)`,
+      }}
+    >
+      {line.text || '♪'}
+    </span>
+  )
 }
 
 const prefersReducedMotion = () =>
@@ -84,15 +107,15 @@ export function SyncedLyrics({ lines }) {
             lineRefs.current[index] = element
           }}
           aria-current={index === active || undefined}
-          className={`origin-left py-1.5 text-lg font-semibold tracking-tight transition-[color,opacity,transform] duration-300 motion-reduce:transition-none sm:text-xl ${
+          className={`py-2 font-display font-bold tracking-tight text-balance transition-[color,font-size] duration-300 motion-reduce:transition-none ${
             index === active
-              ? 'scale-[1.03] text-foreground'
+              ? 'text-[1.75rem] leading-tight font-extrabold text-foreground sm:text-[2rem]'
               : index < active
-                ? 'text-muted-foreground/50'
-                : 'text-muted-foreground'
+                ? 'text-xl text-foreground/45 sm:text-2xl'
+                : 'text-xl text-foreground/60 sm:text-2xl'
           }`}
         >
-          {line.text || '♪'}
+          {index === active ? <SungLine line={line} next={lines[index + 1]} /> : line.text || '♪'}
         </p>
       ))}
     </div>
@@ -161,7 +184,7 @@ function MatchedByTitle({ artist, track, search, onSearch }) {
         {onSearch && track && !searching && (
           <button
             type="button"
-            className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+            className="font-medium text-foreground underline underline-offset-2 hover:text-brand"
             onClick={() => setSearching(true)}
           >
             Not this song?

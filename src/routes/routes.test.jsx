@@ -18,7 +18,7 @@ describe('navigation', () => {
     renderApp('/login')
 
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    expect(nav.getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/#features')
+    expect(nav.getByRole('link', { name: 'Watch or listen' })).toHaveAttribute('href', '/#parties')
     expect(nav.getByRole('link', { name: 'How it works' })).toHaveAttribute(
       'href',
       '/#how-it-works',
@@ -37,7 +37,7 @@ describe('navigation', () => {
 
     await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Watch Party' }))
     expect(router.state.location.pathname).toBe('/')
-    expect(screen.getByRole('heading', { level: 1, name: /movies and music/i })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Press play together.' })).toBeVisible()
   })
 
   it('shows a helpful page for an unknown address', async () => {

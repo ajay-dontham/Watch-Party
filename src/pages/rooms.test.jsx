@@ -237,7 +237,7 @@ describe('leaving', () => {
     await screen.findByRole('heading', { level: 1, name: 'Friday movie night' })
     await user.click(screen.getByRole('button', { name: 'Leave room' }))
     // Back on the home page, as a person would be before following the link again
-    await screen.findByRole('heading', { level: 1, name: /movies and music, perfectly in sync/i })
+    await screen.findByRole('heading', { level: 1, name: 'Press play together.' })
 
     await router.navigate('/rooms/ABC234')
 

@@ -3,17 +3,21 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { FormError, SubmitButton } from '@/components/common/FormFeedback'
 import { FormField, PasswordField } from '@/components/common/FormField'
-import { CardLink, FormCard } from '@/components/common/FormCard'
+import { AuthTabs } from '@/components/common/AuthTabs'
+import { FormCard } from '@/components/common/FormCard'
+import { RoomPreviewCard } from '@/components/room/RoomPreviewCard'
+import { roomCodeIn, useRoomPreview } from '@/features/rooms/roomPreview'
 import { useSignUp } from '@/features/authentication/hooks'
-import { nextPathFrom, withNext } from '@/features/authentication/redirect'
+import { nextPathFrom } from '@/features/authentication/redirect'
 import { registerSchema } from '@/features/authentication/schemas'
-import { PATHS } from '@/routes/paths'
 
 const EMAIL_TAKEN = 409
 
 export function RegisterPage() {
   const [searchParams] = useSearchParams()
   const next = nextPathFrom(searchParams)
+  // Coming from a room's link: that room, shown before joining it
+  const preview = useRoomPreview(roomCodeIn(next))
   const {
     register,
     handleSubmit,
@@ -40,17 +44,8 @@ export function RegisterPage() {
     <FormCard
       title="Create your account"
       description="An account keeps your name and identity the same every time you watch."
-      footer={
-        <>
-          <p>
-            Already have an account? <CardLink to={withNext(PATHS.login, next)}>Sign in</CardLink>
-          </p>
-          <p>
-            Just want to watch?{' '}
-            <CardLink to={withNext(PATHS.guest, next)}>Continue as a guest</CardLink>
-          </p>
-        </>
-      }
+      tabs={<AuthTabs current="register" next={next} />}
+      before={<RoomPreviewCard preview={preview} />}
     >
       <form
         noValidate

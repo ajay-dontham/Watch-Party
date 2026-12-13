@@ -310,7 +310,7 @@ describe('the player stays put', () => {
   it('while panels change, messages arrive and people come and go', async () => {
     const { user, socket } = await enterRoom()
     const element = audio()
-    const panels = screen.getByRole('tablist', { name: 'Queue, lyrics and people' })
+    const panels = screen.getByRole('tablist', { name: 'Lyrics, chat and people' })
 
     await user.click(within(panels).getByRole('tab', { name: /lyrics/i }))
     expect(await screen.findByText('No lyrics found')).toBeVisible()
@@ -324,6 +324,7 @@ describe('the player stays put', () => {
       }),
     )
     expect(await screen.findByText('3 of 4')).toBeVisible()
+    await user.click(within(panels).getByRole('tab', { name: /chat/i }))
     act(() =>
       socket.emit('/topic/rooms/ABC234/chat', {
         id: 'm-1',
@@ -334,7 +335,7 @@ describe('the player stays put', () => {
       }),
     )
     expect(await screen.findByText('great song')).toBeVisible()
-    await user.click(within(panels).getByRole('tab', { name: /queue/i }))
+    await user.click(within(panels).getByRole('tab', { name: /lyrics/i }))
 
     // The very same element, never reloaded
     expect(audio()).toBe(element)
@@ -366,7 +367,7 @@ describe('the queue', () => {
     expect(songs[1]).toHaveTextContent('1:01')
     // No length known: none shown
     expect(songs[2]).not.toHaveTextContent(/\d:\d\d/)
-    expect(screen.getByRole('tab', { name: /queue/i })).toHaveTextContent('Queue3')
+    expect(screen.getByRole('heading', { name: /up next/i })).toHaveTextContent('Up next 3 songs')
   })
 
   it('is empty in a new room, which says nothing is playing', async () => {

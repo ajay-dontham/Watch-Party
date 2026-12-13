@@ -48,7 +48,10 @@ Axios, React Hook Form + Zod, @stomp/stompjs, hls.js. JavaScript only.
 - Imports use the `@/` alias for `src/` (`import { Button } from '@/components/ui/button'`).
 - `src/components/ui/` holds shadcn/ui components. Add more with `npx shadcn@latest add <name>`;
   they are kept exactly as generated.
-- Theme colors are CSS variables in `src/styles/globals.css`. The app is always dark.
+- Theme colors are CSS variables in `src/styles/globals.css`. The app is always dark: near-black,
+  cream text and buttons (`--primary` is cream), a warm label colour (`--brand`), and each room's
+  own colour (`--room-accent`, from its content). Headings use Bricolage Grotesque
+  (`@fontsource-variable/bricolage-grotesque`, `font-display`).
 
 ## Status
 
@@ -131,6 +134,18 @@ Built in ten phases, all done:
   again after a dropped connection; one room request per reconnection instead of two; an upload
   keeps going when the dialog is asked to close or the other tab is shown; stale "Buffering"
   badges go; the page behind a room's entry scene cannot be reached with the keyboard.
+- **New look ("Option A")**: the content colours each room. A music room is lit by its song's cover,
+  blurred behind it (`RoomAmbient`), takes the cover's colour (`useArtworkHue`, or a colour from the
+  song when it has no cover), and shows the title large, the record sliding out of its sleeve, and
+  lyrics, chat and people as tabs, with the line being sung filling in as it is sung. A video room is
+  lit by its own picture (`VideoAmbient`). The home page, the sign-in pages (tabs for the three ways in),
+  creating a party (picture cards) and joining (one large code box) follow the same style.
+- **A room before joining it**: signing in on the way to a room's link, or typing a whole code on
+  the join page, shows which room it is ("You’re joining Sunday chill · Neon Tide is playing · 3
+  listening", `RoomPreviewCard`, from the public `GET /api/rooms/{code}/preview`, `useRoomPreview`).
+- **A Spotify song from YouTube**: when the server has a YouTube key, a pasted Spotify link comes
+  with the same song on YouTube (up to three versions, the first picked), which everyone hears in
+  full; "Keep Spotify’s preview" adds the Spotify link as before.
 
 ## How music rooms work
 
@@ -224,22 +239,26 @@ Built in ten phases, all done:
 
 ## How the app moves
 
-- **CSS only**: keyframes in `src/styles/globals.css` (`aurora`, `shimmer`, `progress`, `ripple`,
-  `equalizer`, ...) and `tw-animate-css`, which was already there; no animation library. They
-  animate `transform` and `opacity` (cheap for the browser), and every one is behind
-  `motion-safe:`: with reduced motion asked for, nothing on the home page moves (measured: no
-  running animation), and loaders become still bars.
+- **CSS only**: keyframes in `src/styles/globals.css` (`ambient-drift`, `party-float`, `sun-rise`,
+  `record-out`, `equalizer`, `progress`) and `tw-animate-css`, which was already there; no animation
+  library. They animate `transform` and `opacity` (cheap for the browser), and every one is behind
+  `motion-safe:`: with reduced motion asked for, nothing moves, and loaders become still bars.
 - **Pages** fade in when the address changes (`AppLayout`: opacity only, since a transform would
   move what a page fixes to the screen; `/#section` links do not count).
-- **Home page**: two soft lights drift behind the hero over a faint grid, its lines come in one
-  after another and light moves through "perfectly in sync"; the party cards come in after it,
-  lift on hover, zoom their pictures, and a soft light in the card's colour follows the pointer
-  (written straight to the card's style: moving the pointer renders nothing); the main buttons
-  gleam when pointed at (`shine` utility); feature cards and steps lift and glow on hover.
+- **Home page**: soft colours bloom behind the hero; its lines come in one after another beside a
+  collage of covers, a record and a video frame floating at a tilt (`PartyArt`); the two party
+  cards and the steps follow.
+- **Music room**: the blurred cover drifts slowly while the song plays; the record slides out of its
+  sleeve and spins (paused with the song); the line being sung fills in from left to right.
+- **The rooms' light is made cheaply** (`RoomAmbient`, `VideoAmbient`), measured on a playing music
+  room: it is blurred at a tenth of its size and scaled up, the drift moves it in four steps a
+  second, and the grain is drawn plainly, not blended. Chromium went from 45 to 60 frames a second,
+  Firefox from 8 to 52 and WebKit from 6 to 19 (Playwright's browsers, drawing without a graphics
+  card). `will-change` on the drifting light made Chromium far slower (8): it is not used.
 - **Entering a room**: `RoomEntryOverlay`, drawn straight into the page's body (so a page fading
-  in cannot put it under the header): a cinema screen with a sweeping beam for a video room,
-  a spinning record with an equalizer, floating notes and sound waves for a music room, "Entering
-  Video Room…" or "Entering Music Room…", and a progress bar, full once the room is ready.
+  in cannot put it under the header): a video frame, or a cover whose record slides out and spins,
+  glowing in its own colours, "Entering Video Room…" or "Entering Music Room…", and a progress bar,
+  full once the room is ready.
 
 ## How rooms work
 

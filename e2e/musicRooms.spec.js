@@ -11,7 +11,7 @@ test.describe('music parties', () => {
     await fakeBackend(page)
     await page.goto('/')
     await page
-      .getByRole('article', { name: /listen to music together/i })
+      .getByRole('article', { name: 'Listen together' })
       .getByRole('link', { name: 'Create a music party' })
       .click()
 

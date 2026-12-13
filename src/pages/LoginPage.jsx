@@ -3,11 +3,13 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { FormError, SubmitButton } from '@/components/common/FormFeedback'
 import { FormField, PasswordField } from '@/components/common/FormField'
-import { CardLink, FormCard } from '@/components/common/FormCard'
+import { AuthTabs } from '@/components/common/AuthTabs'
+import { FormCard } from '@/components/common/FormCard'
+import { RoomPreviewCard } from '@/components/room/RoomPreviewCard'
+import { roomCodeIn, useRoomPreview } from '@/features/rooms/roomPreview'
 import { useSignIn } from '@/features/authentication/hooks'
-import { nextPathFrom, withNext } from '@/features/authentication/redirect'
+import { nextPathFrom } from '@/features/authentication/redirect'
 import { loginSchema } from '@/features/authentication/schemas'
-import { PATHS } from '@/routes/paths'
 
 function signInErrorMessage(error) {
   // 400 means the password could not even be a valid one, which is still a wrong password
@@ -20,6 +22,8 @@ function signInErrorMessage(error) {
 export function LoginPage() {
   const [searchParams] = useSearchParams()
   const next = nextPathFrom(searchParams)
+  // Coming from a room's link: that room, shown before joining it
+  const preview = useRoomPreview(roomCodeIn(next))
   const signIn = useSignIn()
   const {
     register,
@@ -32,17 +36,8 @@ export function LoginPage() {
     <FormCard
       title="Sign in"
       description="Welcome back. Sign in to host or join a watch party."
-      footer={
-        <>
-          <p>
-            New here? <CardLink to={withNext(PATHS.register, next)}>Create an account</CardLink>
-          </p>
-          <p>
-            Just want to watch?{' '}
-            <CardLink to={withNext(PATHS.guest, next)}>Continue as a guest</CardLink>
-          </p>
-        </>
-      }
+      tabs={<AuthTabs current="login" next={next} />}
+      before={<RoomPreviewCard preview={preview} />}
     >
       <form
         noValidate

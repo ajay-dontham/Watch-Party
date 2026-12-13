@@ -2,46 +2,57 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
+@import '@fontsource-variable/bricolage-grotesque';
 
 /* The app is always dark: <html class="dark"> in index.html switches these variants on. */
 @custom-variant dark (&:is(.dark *));
 
 /*
  * Design tokens used by shadcn/ui components (bg-background, text-muted-foreground, ...).
- * One cinematic dark palette: near-black surfaces with a slight violet tint, one violet brand color.
+ * "Immersive album art": a near-black ground and warm cream type; the colour comes from what is
+ * playing (a song's cover, a video's picture), never from the chrome. Primary actions are cream.
  */
 :root {
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 
-  --background: oklch(0.13 0.012 285);
-  --foreground: oklch(0.97 0.004 285);
-  --card: oklch(0.175 0.014 285);
-  --card-foreground: oklch(0.97 0.004 285);
-  --popover: oklch(0.175 0.014 285);
-  --popover-foreground: oklch(0.97 0.004 285);
-  --primary: oklch(0.541 0.281 293.009);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.24 0.016 285);
-  --secondary-foreground: oklch(0.97 0.004 285);
-  --muted: oklch(0.24 0.016 285);
-  --muted-foreground: oklch(0.72 0.02 285);
-  --accent: oklch(0.24 0.016 285);
-  --accent-foreground: oklch(0.97 0.004 285);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.702 0.183 293.541);
+  --background: oklch(0.13 0.01 275);
+  --foreground: oklch(0.96 0.012 75);
+  --card: oklch(0.17 0.012 275);
+  --card-foreground: oklch(0.96 0.012 75);
+  --popover: oklch(0.17 0.012 275);
+  --popover-foreground: oklch(0.96 0.012 75);
+  --primary: oklch(0.96 0.012 75);
+  --primary-foreground: oklch(0.16 0.012 275);
+  --secondary: oklch(0.96 0.012 75 / 8%);
+  --secondary-foreground: oklch(0.96 0.012 75);
+  --muted: oklch(0.96 0.012 75 / 8%);
+  --muted-foreground: oklch(0.76 0.012 75);
+  --accent: oklch(0.96 0.012 75 / 8%);
+  --accent-foreground: oklch(0.96 0.012 75);
+  --destructive: oklch(0.72 0.17 25);
+  --border: oklch(0.96 0.012 75 / 13%);
+  --input: oklch(0.96 0.012 75 / 22%);
+  --ring: oklch(0.96 0.012 75 / 60%);
 
-  /* Brand color for text and icons on dark surfaces (lighter than --primary, which is for fills) */
-  --brand: oklch(0.76 0.15 293);
+  /* A warm highlight for labels and links on dark surfaces */
+  --brand: oklch(0.83 0.09 42);
+
+  /*
+   * The colour of what a room is playing (its cover, its picture), for the play button and the
+   * progress bar. A room sets it from its content; this is the default, a warm coral.
+   */
+  --room-accent: oklch(0.72 0.16 38);
+  --room-accent-foreground: oklch(0.2 0.04 38);
 
   /* Status colors for connection and room state */
-  --success: oklch(0.765 0.177 163.223);
-  --warning: oklch(0.828 0.189 84.429);
+  --success: oklch(0.8 0.15 160);
+  --warning: oklch(0.85 0.15 85);
 }
 
 @theme inline {
   --font-sans: 'Geist Variable', system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Titles: songs, videos, rooms, page headings */
+  --font-display: 'Bricolage Grotesque Variable', 'Geist Variable', system-ui, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -67,6 +78,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-brand: var(--brand);
+  --color-room-accent: var(--room-accent);
+  --color-room-accent-foreground: var(--room-accent-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
 }
@@ -82,20 +95,13 @@
 }
 
 /*
- * Animations for the room experiences (home page cards, entering a room). Every element that uses
+ * Animations shared across the app (the equalizer, loading). Every element that uses
  * one also has a `motion-safe:` prefix, so people who ask for reduced motion see it standing still.
  */
 @theme {
   --animate-equalizer: equalizer 1.1s ease-in-out infinite;
-  --animate-float-note: float-note 3s ease-in infinite;
-  --animate-screen-sweep: screen-sweep 2.4s ease-in-out infinite;
-  --animate-spin-slow: spin 8s linear infinite;
   --animate-glow-pulse: glow-pulse 2.4s ease-in-out infinite;
-  --animate-aurora: aurora 18s ease-in-out infinite alternate;
-  --animate-aurora-slow: aurora 26s ease-in-out infinite alternate-reverse;
-  --animate-shimmer: shimmer 7s ease-in-out infinite;
   --animate-progress: progress 1.4s ease-in-out infinite;
-  --animate-ripple: ripple 2.4s ease-out infinite;
 
   /* A bar of a music equalizer: scaled from its bottom edge (origin-bottom) */
   @keyframes equalizer {
@@ -105,32 +111,6 @@
     }
     50% {
       transform: scaleY(1);
-    }
-  }
-
-  /* A note that drifts up and fades */
-  @keyframes float-note {
-    0% {
-      transform: translateY(0.5rem) rotate(-8deg);
-      opacity: 0;
-    }
-    20% {
-      opacity: 1;
-    }
-    100% {
-      transform: translateY(-3.5rem) rotate(12deg);
-      opacity: 0;
-    }
-  }
-
-  /* A beam of projector light crossing a screen */
-  @keyframes screen-sweep {
-    0% {
-      transform: translateX(-120%) skewX(-12deg);
-    }
-    60%,
-    100% {
-      transform: translateX(220%) skewX(-12deg);
     }
   }
 
@@ -146,30 +126,6 @@
     }
   }
 
-  /* A soft light behind the page drifting slowly (transform only: cheap to animate) */
-  @keyframes aurora {
-    0% {
-      transform: translate3d(0, 0, 0) scale(1);
-    }
-    50% {
-      transform: translate3d(6%, 5%, 0) scale(1.08);
-    }
-    100% {
-      transform: translate3d(-5%, 9%, 0) scale(0.95);
-    }
-  }
-
-  /* Light moving across gradient text (with a background twice as wide as the text) */
-  @keyframes shimmer {
-    0%,
-    100% {
-      background-position: 0% 50%;
-    }
-    50% {
-      background-position: 100% 50%;
-    }
-  }
-
   /* An indeterminate progress bar: a third of the track, crossing it */
   @keyframes progress {
     0% {
@@ -177,48 +133,6 @@
     }
     100% {
       transform: translateX(300%);
-    }
-  }
-
-  /* A sound wave: a ring that grows and fades */
-  @keyframes ripple {
-    0% {
-      transform: scale(0.85);
-      opacity: 0.55;
-    }
-    100% {
-      transform: scale(1.35);
-      opacity: 0;
-    }
-  }
-}
-
-/*
- * A gleam that crosses a button when it is pointed at (only for people who have not asked for
- * reduced motion). The light passes over the label; clicks go through it.
- */
-@utility shine {
-  position: relative;
-  overflow: hidden;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      110deg,
-      transparent 35%,
-      rgb(255 255 255 / 0.2) 50%,
-      transparent 65%
-    );
-    transform: translateX(-120%);
-  }
-
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    &:hover::after {
-      transform: translateX(120%);
-      transition: transform 700ms ease;
     }
   }
 }
@@ -229,11 +143,54 @@
   }
 
   html {
-    /* Anchor links (/#features) stop below the sticky header */
+    /* Anchor links (/#parties) stop below the sticky header */
     scroll-padding-top: 5rem;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* A room's blurred colours drifting slowly behind it (RoomAmbient runs it in steps) */
+/* Moved only, at one size: a change of size makes browsers draw the (blurred) layer again, every frame */
+@keyframes ambient-drift {
+  0% {
+    transform: scale(1.2) translate(2%, -2%);
+  }
+  100% {
+    transform: scale(1.2) translate(-4%, 3%);
+  }
+}
+
+/* The home page's collage: pictures floating, each at its own tilt (--tilt) */
+@keyframes party-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translateY(-12px) rotate(var(--tilt, 0deg));
+  }
+}
+
+/* The sun of the video frame drawn for video parties, rising and setting a little */
+@keyframes sun-rise {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+/* The music room's entry scene: the record sliding out of its sleeve */
+@keyframes record-out {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(38%);
   }
 }

@@ -1,51 +1,75 @@
-import { HOME_SECTIONS } from '@/routes/paths'
+import { useId } from 'react'
+import { Form } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { HOME_SECTIONS, PATHS } from '@/routes/paths'
 
 const STEPS = [
-  {
-    title: 'Choose your party',
-    text: 'Start a Video Party or a Music Party, signed in or as a guest. You are its host.',
-  },
-  {
-    title: 'Share the code',
-    text: 'Send the 6-character room code or the invite link to your friends. A room holds up to four people.',
-  },
-  {
-    title: 'Press play',
-    text: 'Pick a video, or add songs to the queue. From then on, everyone gets the same moment together.',
-  },
+  { title: 'Pick a party', text: 'Watching or listening.' },
+  { title: 'Share the code', text: 'Friends join from any browser.' },
+  { title: 'Press play', text: 'Everyone, the same moment.' },
 ]
+
+/** A code typed here opens the join page with it filled in (/join?code=…). */
+function JoinByCode() {
+  const id = useId()
+  return (
+    <Form
+      method="get"
+      action={PATHS.joinRoom}
+      className="rounded-3xl border bg-white/[0.04] p-6"
+      aria-labelledby={`${id}-title`}
+    >
+      <h2 id={`${id}-title`} className="font-display text-2xl font-extrabold tracking-tight">
+        <label htmlFor={id}>Got a code?</label>
+      </h2>
+      <div className="mt-4 flex gap-2.5">
+        <input
+          id={id}
+          name="code"
+          placeholder="7A4GLQ"
+          maxLength={6}
+          autoComplete="off"
+          spellCheck={false}
+          className="h-12 min-w-0 flex-1 rounded-2xl border border-input bg-white/[0.04] px-4 font-mono text-lg tracking-[0.25em] uppercase outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        />
+        <Button type="submit" size="lg">
+          Join
+        </Button>
+      </div>
+    </Form>
+  )
+}
 
 export function HowItWorksSection() {
   return (
     <section
       id={HOME_SECTIONS.howItWorks}
-      aria-labelledby="how-it-works-heading"
-      className="border-y bg-card/40"
+      aria-labelledby="how-it-works-title"
+      className="mx-auto max-w-7xl scroll-mt-24 px-4 py-16 sm:px-8 sm:py-20"
     >
-      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-        <h2 id="how-it-works-heading" className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Together in three steps
-        </h2>
-
-        <ol className="relative mt-12 grid gap-8 md:grid-cols-3">
-          {/* The steps, joined by a line (beside each other only) */}
-          <span
-            aria-hidden
-            className="absolute top-5 right-[16%] left-5 hidden h-px bg-linear-to-r from-primary/60 via-fuchsia-400/40 to-cyan-300/30 md:block"
-          />
-          {STEPS.map(({ title, text }, index) => (
-            <li key={title} className="group relative">
-              <span
-                aria-hidden
-                className="relative flex size-10 items-center justify-center rounded-full border border-primary/50 bg-card font-semibold text-brand transition duration-300 group-hover:border-primary group-hover:shadow-lg group-hover:shadow-primary/30 motion-safe:group-hover:scale-110"
-              >
-                {index + 1}
-              </span>
-              <h3 className="mt-5 text-lg font-medium">{title}</h3>
-              <p className="mt-2 text-muted-foreground">{text}</p>
-            </li>
-          ))}
-        </ol>
+      <div className="flex flex-wrap items-start justify-between gap-10">
+        <div className="min-w-0 flex-[999_1_36rem]">
+          <h2 id="how-it-works-title" className="sr-only">
+            How it works
+          </h2>
+          <ol className="grid gap-8 sm:grid-cols-3">
+            {STEPS.map((step, index) => (
+              <li key={step.title}>
+                <span
+                  aria-hidden
+                  className="font-display text-5xl font-extrabold text-foreground/45 tabular-nums"
+                >
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <h3 className="mt-2 text-lg font-semibold">{step.title}</h3>
+                <p className="mt-1 text-muted-foreground">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="min-w-0 flex-[1_1_20rem]">
+          <JoinByCode />
+        </div>
       </div>
     </section>
   )

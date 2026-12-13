@@ -71,7 +71,9 @@ test.describe('downloading pages on demand', () => {
 
     // The home page stays until the next one is ready, with the bar saying it is coming
     await expect(page.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 1, name: /movies and music/i })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Press play together.' }),
+    ).toBeVisible()
     release()
     await expect(page.getByRole('heading', { name: 'Create a music party' })).toBeVisible()
     await expect(page.getByRole('progressbar', { name: 'Loading the page' })).toHaveCount(0)
@@ -132,7 +134,7 @@ test.describe('the name of the browser tab', () => {
     await expect(page).toHaveTitle('Sign in · Watch Party')
 
     await page.goto(`/rooms/${CODE}`) // not signed in: guest entry first
-    await expect(page).toHaveTitle('Continue as a guest · Watch Party')
+    await expect(page).toHaveTitle('What should we call you? · Watch Party')
     await page.getByLabel('Your name').fill('Gita')
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page).toHaveTitle("Ravi's movie night · Watch Party")

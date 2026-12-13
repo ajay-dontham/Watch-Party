@@ -21,7 +21,7 @@ function PlayPauseButton({ onPlay, onPause, disabled }) {
   return (
     <button
       type="button"
-      className={`${roundButton} relative size-16 bg-white text-black shadow-lg shadow-black/40 motion-safe:hover:scale-105 motion-safe:active:scale-95`}
+      className={`${roundButton} relative size-20 bg-room-accent text-room-accent-foreground shadow-[0_18px_40px_-12px] shadow-room-accent/60 motion-safe:hover:scale-105 motion-safe:active:scale-95`}
       onClick={playing ? onPause : onPlay}
       disabled={disabled || isUnavailable(status)}
       aria-label={playing ? 'Pause' : 'Play'}
@@ -49,9 +49,9 @@ function PlayPauseButton({ onPlay, onPause, disabled }) {
  * be played can still be skipped.
  */
 export function TransportControls({ actions, hasNext, canControl, canPlayTrack }) {
-  const skipClass = `${roundButton} size-11 text-foreground hover:bg-white/10`
+  const skipClass = `${roundButton} size-12 text-foreground hover:bg-white/10`
   return (
-    <div className="flex items-center justify-center gap-3">
+    <div className="flex items-center justify-center gap-4">
       <button
         type="button"
         className={skipClass}
@@ -96,7 +96,7 @@ export function MusicProgress({ onSeek, canControl, fallbackDurationS = 0 }) {
         onSeek={onSeek}
         className="block [&::-webkit-slider-thumb]:transition-transform hover:[&::-webkit-slider-thumb]:scale-125"
       />
-      <div className="mt-1.5 flex justify-between text-xs text-muted-foreground tabular-nums">
+      <div className="mt-2.5 flex justify-between text-sm text-muted-foreground tabular-nums">
         <span>{formatTime(currentTime)}</span>
         <span>{formatTime(length)}</span>
       </div>

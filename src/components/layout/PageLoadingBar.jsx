@@ -21,7 +21,7 @@ export function PageLoadingBar() {
       aria-label="Loading the page"
       className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden motion-safe:animate-in motion-safe:fade-in motion-safe:delay-150 motion-safe:duration-300 motion-safe:fill-mode-both"
     >
-      <div className="h-full w-1/3 bg-linear-to-r from-violet-400 via-fuchsia-400 to-cyan-300 motion-safe:animate-progress motion-reduce:w-full motion-reduce:opacity-70" />
+      <div className="h-full w-1/3 bg-foreground motion-safe:animate-progress motion-reduce:w-full motion-reduce:opacity-70" />
     </div>
   )
 }

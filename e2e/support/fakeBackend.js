@@ -181,6 +181,30 @@ const FAKE_SPOTIFY_API = `
 // A cover for any artwork the providers would send (served locally: tests never reach the internet)
 const FAKE_ARTWORK = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#7c3aed"/></svg>`
 
+/**
+ * The one Spotify song the fake finds on YouTube (as the backend does with a YouTube key): any other
+ * Spotify link comes without matches, as on a server without a key.
+ */
+export const SPOTIFY_ON_YOUTUBE = 'https://open.spotify.com/track/7tFiyTwD0nx5a1eklYtX2J'
+const YOUTUBE_MATCHES = [
+  {
+    videoId: 'fJ9rUzIMcZQ',
+    title: 'Bohemian Rhapsody (Official Video)',
+    channel: 'Queen Official',
+    durationMs: 359_000,
+  },
+  {
+    videoId: 'XXYlFuWEuKI',
+    title: 'Bohemian Rhapsody (Live at Wembley)',
+    channel: 'Queen Official',
+    durationMs: 362_000,
+  },
+].map((match) => ({
+  ...match,
+  url: `https://www.youtube.com/watch?v=${match.videoId}`,
+  thumbnailUrl: `https://i.ytimg.com/vi/${match.videoId}/mqdefault.jpg`,
+}))
+
 /** What the backend's link lookup says about a link (see MusicLinkResolver.java), as a TrackPreview. */
 export function previewOfSongLink(url) {
   const youtube = /^https:\/\/(music|www)\.youtube\.com\/watch\?v=([\w-]{11})/.exec(url)
@@ -205,6 +229,7 @@ export function previewOfSongLink(url) {
       playable: true,
       title: 'Blinding Lights',
       artworkUrl: 'https://image-cdn-ak.spotifycdn.com/image/ab67616d0000',
+      ...(url.startsWith(SPOTIFY_ON_YOUTUBE) ? { youtubeMatches: YOUTUBE_MATCHES } : {}),
     }
   }
   if (/^https:\/\/(www\.)?jiosaavn\.com\//.test(url)) {
@@ -233,6 +258,33 @@ const NOT_A_SONG =
 
 // Small chunks, so the 80 kB sample song arrives in several
 const SONG_CHUNK_SIZE = 32 * 1024
+
+/** What GET /api/rooms/{code}/preview tells anyone with the code, as the real backend does. */
+function previewOf(room) {
+  let nowPlaying = null
+  if (room.type === 'MUSIC') {
+    const song = room.music?.queue.find(({ id }) => id === room.music.currentTrackId)
+    if (song?.title) {
+      nowPlaying = {
+        title: song.title,
+        ...(song.artist ? { artist: song.artist } : {}),
+        ...(song.artworkUrl ? { artworkUrl: song.artworkUrl } : {}),
+        provider: song.source.provider,
+      }
+    }
+  } else if (room.playback?.source?.title) {
+    nowPlaying = { title: room.playback.source.title }
+  }
+  return {
+    code: room.code,
+    name: room.name,
+    type: room.type ?? 'VIDEO',
+    hostName: room.hostName,
+    participantCount: room.participants.length,
+    maxParticipants: room.maxParticipants,
+    nowPlaying,
+  }
+}
 
 const emptyMusic = () => ({
   queue: [],
@@ -1097,6 +1149,12 @@ export async function fakeBackend(
       return upload && rooms.get(rawCode)?.playback.source?.url.endsWith(upload.id)
         ? fulfillVideo(route, upload.bytes)
         : problem(route, 404, 'Video not found')
+    }
+
+    // GET /api/rooms/{code}/preview: public, like the real one
+    if (method === 'GET' && action === 'preview') {
+      const room = rooms.get(rawCode?.toUpperCase())
+      return room ? route.fulfill({ json: previewOf(room) }) : problem(route, 404, 'Room not found')
     }
 
     if (!current) {

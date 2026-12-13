@@ -55,7 +55,7 @@ export function AppLayout() {
       </main>
       <SiteFooter />
 
-      {/* Scrolls to the top on navigation, or to the section for links like /#features */}
+      {/* Scrolls to the top on navigation, or to the section for links like /#parties */}
       <ScrollRestoration />
     </div>
   )

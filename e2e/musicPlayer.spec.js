@@ -56,8 +56,10 @@ const musicRoom = ({ songs = SONGS, ...options } = {}) =>
     ...options,
   })
 
-async function openRoom(page, room = musicRoom()) {
+/** `prepare(backend)`: set up before the page opens (the lyrics: they are the panel shown first). */
+async function openRoom(page, room = musicRoom(), prepare = () => {}) {
   const backend = await fakeBackend(page, { signedInAs: gita, rooms: [room] })
+  prepare(backend)
   await page.goto('/music/ABC234')
   await slowExpect(page.getByText('Live', { exact: true })).toBeVisible()
   return backend
@@ -72,16 +74,17 @@ test('a song plays, and the player is never replaced by switching panels or chat
   needsAudioPlayback(page)
   // One song: a slow browser may take longer than its ten seconds, and the next song would
   // rightly get a player of its own
-  const backend = await openRoom(page, musicRoom({ songs: SONGS.slice(0, 1) }))
-  // A line every second
-  backend.setLyrics('Sample groove', {
-    status: 'SYNCED',
-    lines: Array.from({ length: 10 }, (_, second) => ({
-      timeMs: second * 1000,
-      text: `Line ${second + 1}`,
-    })),
-    source: 'LRCLIB',
-  })
+  const backend = await openRoom(page, musicRoom({ songs: SONGS.slice(0, 1) }), (fake) =>
+    // A line every second
+    fake.setLyrics('Sample groove', {
+      status: 'SYNCED',
+      lines: Array.from({ length: 10 }, (_, second) => ({
+        timeMs: second * 1000,
+        text: `Line ${second + 1}`,
+      })),
+      source: 'LRCLIB',
+    }),
+  )
   await expect(stage(page).getByRole('heading', { name: 'Sample groove' })).toBeVisible()
   // Mark the element, to tell later whether it is still the same one
   await audio(page).evaluate((element) => {
@@ -96,7 +99,7 @@ test('a song plays, and the player is never replaced by switching panels or chat
     .toBeGreaterThan(0.5)
   const before = await audio(page).evaluate((element) => element.currentTime)
 
-  const panels = page.getByRole('tablist', { name: 'Queue, lyrics and people' })
+  const panels = page.getByRole('tablist', { name: 'Lyrics, chat and people' })
   await panels.getByRole('tab', { name: /lyrics/i }).click()
   // The line lit is the one being sung where the song is (line n starts at n - 1 seconds),
   // whatever second a slow browser happens to look at
@@ -119,10 +122,11 @@ test('a song plays, and the player is never replaced by switching panels or chat
   ])
   await panels.getByRole('tab', { name: /people/i }).click()
   await expect(page.getByText('2 of 4')).toBeVisible()
+  await panels.getByRole('tab', { name: /chat/i }).click()
   await page.getByRole('textbox', { name: 'Message' }).fill('love this one')
   await page.getByRole('textbox', { name: 'Message' }).press('Enter')
   await expect(page.getByText('love this one')).toBeVisible()
-  await panels.getByRole('tab', { name: /queue/i }).click()
+  await panels.getByRole('tab', { name: /lyrics/i }).click()
 
   // The same element, and the song went on (playing still, or played to its end): never
   // reloaded, paused or restarted by any of that

@@ -108,12 +108,15 @@ async function enterRoom() {
 const audio = () => document.querySelector('[data-testid="music-player"] audio')
 const openLyrics = (user) =>
   user.click(
-    within(screen.getByRole('tablist', { name: 'Queue, lyrics and people' })).getByRole('tab', {
+    within(screen.getByRole('tablist', { name: 'Lyrics, chat and people' })).getByRole('tab', {
       name: /lyrics/i,
     }),
   )
+// The line being sung, in the lyrics (the queue marks its playing song the same way)
 const sung = () =>
-  screen.queryByText((_, element) => element?.getAttribute('aria-current') === 'true')
+  within(screen.getByRole('region', { name: 'Lyrics' })).queryByText(
+    (_, element) => element?.getAttribute('aria-current') === 'true',
+  )
 
 /** The browser has read the song's length. */
 function loaded(duration) {

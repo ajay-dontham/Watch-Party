@@ -1,18 +1,20 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { renderApp } from '@/test/renderApp'
+import { GUEST, renderApp } from '@/test/renderApp'
 
 describe('home page', () => {
   it('explains the app and offers the ways in', () => {
     renderApp('/')
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: /movies and music, perfectly in sync/i }),
-    ).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'Press play together.' })).toBeVisible()
 
     const main = within(screen.getByRole('main'))
-    expect(main.getByRole('link', { name: /join with a code/i })).toHaveAttribute('href', '/join')
-    expect(main.getAllByRole('link', { name: /continue as a guest/i })[0]).toHaveAttribute(
+    expect(main.getByRole('link', { name: 'Start a party' })).toHaveAttribute('href', '/rooms/new')
+    expect(main.getAllByRole('link', { name: /join with a code/i })[0]).toHaveAttribute(
+      'href',
+      '/join',
+    )
+    expect(main.getByRole('link', { name: 'Continue as a guest' })).toHaveAttribute(
       'href',
       '/guest',
     )
@@ -21,9 +23,7 @@ describe('home page', () => {
   it('presents a video party and a music party, each with its own way in', () => {
     renderApp('/')
 
-    const video = within(
-      screen.getByRole('article', { name: 'Watch videos together with friends.' }),
-    )
+    const video = within(screen.getByRole('article', { name: 'Watch together' }))
     expect(video.getByText('Video Party')).toBeVisible()
     expect(video.getByRole('link', { name: /create a watch party/i })).toHaveAttribute(
       'href',
@@ -34,9 +34,7 @@ describe('home page', () => {
       '/join?type=video',
     )
 
-    const music = within(
-      screen.getByRole('article', { name: 'Listen to music together with friends.' }),
-    )
+    const music = within(screen.getByRole('article', { name: 'Listen together' }))
     expect(music.getByText('Music Party')).toBeVisible()
     expect(music.getByRole('link', { name: /create a music party/i })).toHaveAttribute(
       'href',
@@ -48,44 +46,29 @@ describe('home page', () => {
     )
   })
 
-  it('highlights the features of both parties', () => {
-    renderApp('/')
-
-    const features = within(screen.getByRole('region', { name: /everything a party needs/i }))
-    expect(features.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-      'Synchronized playback',
-      'Original quality',
-      'Videos from links, YouTube or a file',
-      'Songs from YouTube Music, Spotify or a file',
-      'Lyrics that follow along',
-      'Chat while you watch or listen',
-      'No account needed',
-      'The host sets the rules',
-    ])
-  })
-
   it('describes how it works in three steps', () => {
     renderApp('/')
 
-    const steps = within(screen.getByRole('region', { name: /together in three steps/i }))
+    const steps = within(screen.getByRole('region', { name: 'How it works' }))
     expect(
       steps.getAllByRole('listitem').map((step) => step.querySelector('h3').textContent),
-    ).toEqual(['Choose your party', 'Share the code', 'Press play'])
+    ).toEqual(['Pick a party', 'Share the code', 'Press play'])
   })
 
-  it('ends with a way into either party', () => {
+  it('takes a code straight to the join page, filled in', async () => {
+    const { user, router } = renderApp('/', { as: GUEST })
+
+    const form = within(screen.getByRole('form', { name: 'Got a code?' }))
+    await user.type(form.getByLabelText('Got a code?'), '7A4GLQ')
+    await user.click(form.getByRole('button', { name: 'Join' }))
+
+    expect(router.state.location.pathname).toBe('/join')
+    expect(router.state.location.search).toBe('?code=7A4GLQ')
+  })
+
+  it('ends with the footer', () => {
     renderApp('/')
 
-    const end = within(screen.getByRole('region', { name: 'Ready when your friends are' }))
-    expect(end.getByRole('link', { name: 'Start a video party' })).toHaveAttribute(
-      'href',
-      '/rooms/new',
-    )
-    expect(end.getByRole('link', { name: 'Start a music party' })).toHaveAttribute(
-      'href',
-      '/rooms/new?type=music',
-    )
-    expect(end.getByRole('link', { name: 'Continue as a guest' })).toHaveAttribute('href', '/guest')
     expect(screen.getByRole('contentinfo')).toHaveTextContent(
       'Watch videos and listen to music together, in sync.',
     )

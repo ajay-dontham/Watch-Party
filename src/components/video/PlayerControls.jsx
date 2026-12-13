@@ -2,13 +2,17 @@ import { Maximize, Minimize, Pause, Play, RotateCcw, Volume1, Volume2, VolumeX }
 import { PLAYER_STATUS } from '@/services/video/playerState'
 import { describeTime, formatTime } from '@/utils/formatTime'
 
-const buttonClass =
-  'flex size-10 shrink-0 items-center justify-center rounded-lg text-foreground outline-none transition-colors hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40'
+// (Size and colours are not in the shared part: two classes for one property would leave the
+// winner to the stylesheet's order, not this one)
+const controlClass =
+  'flex shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40'
+const buttonClass = `${controlClass} size-10 text-foreground hover:bg-white/10`
+const playButtonClass = `${controlClass} size-11 bg-foreground text-background hover:bg-foreground/85`
 
 // A range input whose track shows progress: --fill (and optionally --loaded) are percentages
 const sliderClass =
   'h-1.5 w-full cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50 ' +
-  'bg-[linear-gradient(to_right,var(--brand)_var(--fill),rgb(255_255_255/0.35)_var(--fill),rgb(255_255_255/0.35)_var(--loaded),rgb(255_255_255/0.15)_var(--loaded))] ' +
+  'bg-[linear-gradient(to_right,var(--room-accent)_var(--fill),rgb(255_255_255/0.35)_var(--fill),rgb(255_255_255/0.35)_var(--loaded),rgb(255_255_255/0.15)_var(--loaded))] ' +
   '[&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white ' +
   '[&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white'
 
@@ -75,7 +79,7 @@ function PlayButton({ status, onPlay, onPause, disabled }) {
   return (
     <button
       type="button"
-      className={buttonClass}
+      className={playButtonClass}
       onClick={playing ? onPause : onPlay}
       disabled={disabled}
       aria-label={label}
@@ -161,7 +165,7 @@ export function PlayerControls({
   const withHours = duration >= 3600
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 bg-card px-2 py-1.5 sm:flex-nowrap sm:px-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-[oklch(0.15_0.01_275)] px-3 py-2.5 sm:flex-nowrap sm:px-4">
       <PlayButton
         status={status}
         onPlay={onPlay}

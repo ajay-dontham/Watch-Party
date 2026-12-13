@@ -27,7 +27,7 @@ describe('the name of the browser tab', () => {
     ['/', 'Watch Party'],
     ['/login', 'Sign in · Watch Party'],
     ['/register', 'Create your account · Watch Party'],
-    ['/guest', 'Continue as a guest · Watch Party'],
+    ['/guest', 'What should we call you? · Watch Party'],
     ['/no/such/page', "We couldn't find that page · Watch Party"],
   ])('on %s is "%s"', (path, title) => {
     renderApp(path)
@@ -74,9 +74,7 @@ describe('the name of the browser tab', () => {
   it('follows the visitor from page to page', async () => {
     const { user } = renderApp('/login')
 
-    await user.click(
-      within(screen.getByRole('main')).getByRole('link', { name: 'Create an account' }),
-    )
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'New account' }))
     expect(document.title).toBe('Create your account · Watch Party')
 
     await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Watch Party' }))
@@ -110,7 +108,7 @@ describe('the keyboard focus', () => {
   it('is not moved by a link to a section of the same page', async () => {
     const { user } = renderApp('/')
     const link = within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', {
-      name: 'Features',
+      name: 'Watch or listen',
     })
 
     await user.click(link)

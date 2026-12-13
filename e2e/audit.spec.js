@@ -26,10 +26,10 @@ const CHAT = [
  * `as`: who is signed in. `room`: options for the room that exists (see someoneElsesRoom).
  */
 const SCREENS = [
-  { name: 'home', path: '/', heading: /movies and music/i },
+  { name: 'home', path: '/', heading: 'Press play together.' },
   { name: 'sign in', path: '/login', heading: 'Sign in' },
   { name: 'create account', path: '/register', heading: 'Create your account' },
-  { name: 'guest entry', path: '/guest', heading: 'Continue as a guest' },
+  { name: 'guest entry', path: '/guest', heading: 'What should we call you?' },
   { name: 'create a room', path: '/rooms/new', as: gita, heading: 'Create a watch party' },
   { name: 'join a room', path: '/join', as: gita, heading: 'Join a watch party' },
   {

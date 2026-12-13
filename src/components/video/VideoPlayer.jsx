@@ -109,7 +109,9 @@ export function VideoPlayer({
       aria-label={source.title ? `Video player: ${source.title}` : 'Video player'}
       onKeyDown={onKeyDown}
       className={`flex flex-col overflow-hidden bg-black ${
-        fullscreen.isFullscreen ? 'h-full min-h-0 w-full flex-1' : 'rounded-2xl border'
+        fullscreen.isFullscreen
+          ? 'h-full min-h-0 w-full flex-1'
+          : 'rounded-[1.25rem] shadow-[0_40px_100px_-30px] shadow-black ring-1 ring-white/10'
       }`}
     >
       <div

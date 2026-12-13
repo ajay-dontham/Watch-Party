@@ -8,19 +8,24 @@ import { useChat } from '@/features/chat/useChat'
  *
  * @param hostId        to mark the host's messages
  * @param currentUserId to show the viewer's own messages as theirs
+ * @param bare          inside a tab (the music room's): no frame of its own, the tab names it
  *
  * Memoized: the room page re-renders whenever someone comes or goes, which says nothing new to
  * the chat (its props are plain values).
  */
-export const ChatPanel = memo(function ChatPanel({ code, hostId, currentUserId }) {
+export const ChatPanel = memo(function ChatPanel({ code, hostId, currentUserId, bare = false }) {
   const chat = useChat(code)
 
   return (
     <section
       aria-labelledby="chat-heading"
-      className="flex h-[28rem] flex-col rounded-2xl border bg-card lg:h-[32rem]"
+      className={
+        bare
+          ? 'flex h-[26rem] flex-col'
+          : 'flex h-[28rem] flex-col rounded-2xl border bg-card lg:h-[32rem]'
+      }
     >
-      <h2 id="chat-heading" className="border-b px-5 py-3 font-medium">
+      <h2 id="chat-heading" className={bare ? 'sr-only' : 'border-b px-5 py-3 font-medium'}>
         Chat
       </h2>
       <ChatMessages

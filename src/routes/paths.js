@@ -50,7 +50,7 @@ export function joinRoomPath(type) {
 
 /** Sections of the home page that the navigation links to. */
 export const HOME_SECTIONS = {
-  features: 'features',
+  parties: 'parties',
   howItWorks: 'how-it-works',
 }
 

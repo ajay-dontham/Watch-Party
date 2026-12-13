@@ -1,5 +1,10 @@
 import { expect, needsAudioPlayback, test } from './support/test'
-import { fakeBackend, SAMPLE_AUDIO_URL, someoneElsesRoom } from './support/fakeBackend'
+import {
+  fakeBackend,
+  SAMPLE_AUDIO_URL,
+  someoneElsesRoom,
+  SPOTIFY_ON_YOUTUBE,
+} from './support/fakeBackend'
 
 // Adding songs to a music room from links, in a real browser: YouTube Music and Spotify songs
 // played in their providers' own players (imitations here, behaving as the real ones were
@@ -59,6 +64,24 @@ test('a YouTube Music song is looked up, added, and plays in YouTube’s player'
   await stage(page).getByRole('button', { name: 'Play' }).click()
   await expect(stage(page).getByRole('button', { name: 'Pause' })).toBeVisible()
   await expect(youtube).toHaveAttribute('data-state', '1') // YT.PlayerState.PLAYING
+})
+
+test('a Spotify song found on YouTube is added from there, to play in full', async ({ page }) => {
+  const backend = await openEmptyMusicRoom(page)
+
+  const dialog = await addSong(page, SPOTIFY_ON_YOUTUBE)
+  const matches = dialog.getByRole('group', { name: 'Play the whole song from YouTube?' })
+  await expect(matches.getByRole('radio')).toHaveCount(2)
+  await expect(matches.getByRole('radio', { name: /Official Video/ })).toBeChecked()
+  await matches.getByRole('radio', { name: /Live at Wembley/ }).check()
+  await dialog.getByRole('button', { name: 'Add the whole song from YouTube' }).click()
+  await expect(dialog).toBeHidden()
+
+  expect(backend.musicLog).toEqual([
+    `resolve ${SPOTIFY_ON_YOUTUBE}`,
+    'queue https://www.youtube.com/watch?v=XXYlFuWEuKI',
+  ])
+  await expect(page.getByTestId('youtube-player')).toHaveAttribute('data-video-id', 'XXYlFuWEuKI')
 })
 
 test('a Spotify song plays in Spotify’s player, which says about previews', async ({ page }) => {

@@ -203,6 +203,86 @@ describe('adding a song from a link', () => {
   })
 })
 
+describe('a Spotify link found on YouTube', () => {
+  const MATCHES = [
+    {
+      videoId: 'dQw4w9WgXcQ',
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      title: 'Rick Astley - Never Gonna Give You Up (Official Audio)',
+      channel: 'Rick Astley',
+      durationMs: 213_000,
+      thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg',
+    },
+    {
+      videoId: 'aaaaaaaaaaa',
+      url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+      title: 'Never Gonna Give You Up (Live)',
+      channel: 'Rick Astley',
+      durationMs: 260_000,
+      thumbnailUrl: 'https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg',
+    },
+  ]
+
+  beforeEach(() => {
+    musicApi.resolve.mockResolvedValue({
+      provider: 'SPOTIFY',
+      url: SPOTIFY_LINK,
+      playable: true,
+      title: 'Never Gonna Give You Up',
+      youtubeMatches: MATCHES,
+    })
+  })
+
+  it('offers its versions on YouTube, which play in full, the first picked', async () => {
+    const { user } = await enterRoom()
+    const dialog = await openDialog(user)
+    await pasteInto(user, dialog.getByLabelText('Song link'), SPOTIFY_LINK)
+
+    const choices = within(
+      await dialog.findByRole('group', { name: 'Play the whole song from YouTube?' }),
+    )
+    expect(choices.getByRole('radio', { name: /Official Audio/ })).toBeChecked()
+    expect(choices.getByRole('radio', { name: /Live/ })).not.toBeChecked()
+    expect(choices.getByText('3:33')).toBeVisible()
+
+    await user.click(choices.getByRole('radio', { name: /Live/ }))
+    await user.click(dialog.getByRole('button', { name: 'Add the whole song from YouTube' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(musicApi.addToQueue).toHaveBeenCalledWith(
+      'ABC234',
+      'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+    )
+  })
+
+  it("can keep Spotify's preview instead", async () => {
+    const { user } = await enterRoom()
+    const dialog = await openDialog(user)
+    await pasteInto(user, dialog.getByLabelText('Song link'), SPOTIFY_LINK)
+
+    await user.click(await dialog.findByRole('button', { name: "Keep Spotify's preview" }))
+
+    await waitFor(() => expect(musicApi.addToQueue).toHaveBeenCalledWith('ABC234', SPOTIFY_LINK))
+  })
+
+  it('without versions found, is added as it is', async () => {
+    musicApi.resolve.mockResolvedValue({
+      provider: 'SPOTIFY',
+      url: SPOTIFY_LINK,
+      playable: true,
+      title: 'Never Gonna Give You Up',
+    })
+    const { user } = await enterRoom()
+    const dialog = await openDialog(user)
+    await pasteInto(user, dialog.getByLabelText('Song link'), SPOTIFY_LINK)
+
+    await dialog.findByText('Never Gonna Give You Up')
+    expect(dialog.queryByRole('group', { name: 'Play the whole song from YouTube?' })).toBeNull()
+    expect(dialog.queryByRole('button', { name: "Keep Spotify's preview" })).toBeNull()
+    expect(dialog.getByRole('button', { name: 'Add to queue' })).toBeEnabled()
+  })
+})
+
 describe('songs others add', () => {
   it('arrive as they are added, and a late message never undoes a newer one', async () => {
     const { socket } = await enterRoom()

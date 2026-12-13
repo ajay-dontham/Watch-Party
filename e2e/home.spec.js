@@ -12,11 +12,11 @@ test.describe('home page', () => {
 
     await expect(page).toHaveTitle('Watch Party')
     await expect(
-      page.getByRole('heading', { level: 1, name: /movies and music, perfectly in sync/i }),
+      page.getByRole('heading', { level: 1, name: 'Press play together.' }),
     ).toBeVisible()
-    await expect(page.getByRole('article', { name: /watch videos together/i })).toBeVisible()
-    await expect(page.getByRole('article', { name: /listen to music together/i })).toBeVisible()
-    await expect(page.getByRole('region', { name: /everything a party needs/i })).toBeVisible()
+    await expect(page.getByRole('article', { name: 'Watch together' })).toBeVisible()
+    await expect(page.getByRole('article', { name: 'Listen together' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'How it works' })).toBeVisible()
 
     await page
       .getByRole('main')
@@ -25,7 +25,9 @@ test.describe('home page', () => {
 
     // Creating a room needs a name first; the destination is remembered
     await expect(page).toHaveURL('/guest?next=%2Frooms%2Fnew')
-    await expect(page.getByRole('heading', { level: 1, name: 'Continue as a guest' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'What should we call you?' }),
+    ).toBeVisible()
   })
 
   test('navigation links scroll to their section, also from another page', async ({ page }) => {
@@ -33,11 +35,11 @@ test.describe('home page', () => {
 
     await page
       .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Features' })
+      .getByRole('link', { name: 'Watch or listen' })
       .click()
 
-    await expect(page).toHaveURL('/#features')
-    await expect(page.getByRole('heading', { name: /everything a party needs/i })).toBeInViewport()
+    await expect(page).toHaveURL('/#parties')
+    await expect(page.getByRole('region', { name: 'Two kinds of party' })).toBeInViewport()
   })
 
   test('an unknown address shows the not-found page inside the normal layout', async ({ page }) => {

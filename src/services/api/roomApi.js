@@ -41,6 +41,16 @@ export const roomApi = {
   },
 
   /** The room's current details. Only its participants may read them (403 otherwise). */
+  /**
+   * What a code opens, without joining it (no sign-in needed):
+   * { code, name, type, hostName, participantCount, maxParticipants,
+   *   nowPlaying: { title, artist?, artworkUrl?, provider? } | null }
+   */
+  async preview(code, { signal } = {}) {
+    const { data } = await api.get(`${roomUrl(code)}/preview`, { signal, skipAuth: true })
+    return data
+  },
+
   async get(code, { signal } = {}) {
     const { data } = await api.get(roomUrl(code), { signal })
     return data

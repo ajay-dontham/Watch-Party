@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { HOME_SECTIONS, homeSectionPath, PATHS } from '@/routes/paths'
 
 const NAV_LINKS = [
-  { label: 'Features', to: homeSectionPath(HOME_SECTIONS.features) },
+  { label: 'Watch or listen', to: homeSectionPath(HOME_SECTIONS.parties) },
   { label: 'How it works', to: homeSectionPath(HOME_SECTIONS.howItWorks) },
   { label: 'Join a party', to: PATHS.joinRoom },
 ]

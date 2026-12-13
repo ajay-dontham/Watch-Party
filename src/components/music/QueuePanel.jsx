@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, ListMusic, Trash2, X } from 'lucide-react'
 import { useId } from 'react'
-import { Equalizer } from '@/components/experience/ExperienceArt'
+import { Equalizer } from '@/components/common/Equalizer'
 import { AddSongDialog } from '@/components/music/AddSongDialog'
 import { TrackCover } from '@/components/music/TrackArtwork'
 import {
@@ -21,7 +21,7 @@ import { useMusicPlayerStore } from '@/stores/musicPlayerStore'
 import { formatTime } from '@/utils/formatTime'
 
 const iconButton =
-  'flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30'
+  'flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30'
 
 function NowPlayingMark() {
   const playing = useMusicPlayerStore((state) => state.player.status === PLAYER_STATUS.playing)
@@ -107,9 +107,12 @@ function QueueItem({
       >
         {current ? <NowPlayingMark /> : position}
       </span>
-      <TrackCover track={track} className="size-11 shrink-0 rounded-lg" iconClassName="size-5" />
+      <TrackCover
+        track={track}
+        className="size-14 shrink-0 rounded-sm shadow-lg shadow-black/40 ring-1 ring-white/10"
+      />
       <span className="min-w-0 flex-1">
-        <span className={`block truncate font-medium ${current ? 'text-fuchsia-200' : ''}`}>
+        <span className={`block truncate font-medium ${current ? 'text-room-accent' : ''}`}>
           {/* (The space outside the hidden word: inside it, some name calculations drop it) */}
           {selectable && <span className="sr-only">Play</span>} {track.title}
         </span>
@@ -132,13 +135,13 @@ function QueueItem({
       )}
     </>
   )
-  const rowClass = 'flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left'
+  const rowClass = 'flex min-w-0 flex-1 items-center gap-4 rounded-2xl px-2 py-2 text-left'
 
   return (
     <li
       aria-current={current || undefined}
-      className={`group flex items-center gap-1 rounded-xl motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300 ${
-        current ? 'bg-white/[0.06]' : ''
+      className={`group flex min-w-0 items-center gap-1 rounded-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-500 ${
+        current ? 'bg-white/[0.07] ring-1 ring-white/10' : ''
       }`}
     >
       {selectable ? (
@@ -198,11 +201,11 @@ export function QueuePanel({ code, queue, currentTrackId, permissions, onSelect 
   const editing = useQueueEditing(code)
 
   return (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-medium">
-          Queue{' '}
-          <span className="text-sm font-normal text-muted-foreground">
+    <section aria-labelledby="up-next-title">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="up-next-title" className="font-display text-2xl font-extrabold tracking-tight">
+          Up next{' '}
+          <span className="font-sans text-sm font-normal tracking-normal text-muted-foreground">
             {queue.length === 1 ? '1 song' : `${queue.length} songs`}
           </span>
         </h2>
@@ -228,8 +231,8 @@ export function QueuePanel({ code, queue, currentTrackId, permissions, onSelect 
 
       {queue.length === 0 ? (
         <div className="mt-6 flex flex-col items-center px-4 pb-4 text-center">
-          <span className="flex size-12 items-center justify-center rounded-2xl bg-fuchsia-500/15">
-            <ListMusic className="size-6 text-fuchsia-300" aria-hidden />
+          <span className="flex size-14 items-center justify-center rounded-sm border border-dashed border-white/25">
+            <ListMusic className="size-6 text-muted-foreground" aria-hidden />
           </span>
           <p className="mt-3 font-medium">The queue is empty</p>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
@@ -239,7 +242,10 @@ export function QueuePanel({ code, queue, currentTrackId, permissions, onSelect 
           </p>
         </div>
       ) : (
-        <ol aria-label="Songs in the queue" className="mt-3 space-y-1">
+        <ol
+          aria-label="Songs in the queue"
+          className="mt-4 grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3"
+        >
           {queue.map((track, index) => (
             <QueueItem
               key={track.id}
@@ -263,6 +269,6 @@ export function QueuePanel({ code, queue, currentTrackId, permissions, onSelect 
           ))}
         </ol>
       )}
-    </div>
+    </section>
   )
 }

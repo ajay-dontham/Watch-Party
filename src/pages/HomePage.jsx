@@ -1,5 +1,4 @@
-import { FeaturesSection } from '@/pages/home/FeaturesSection'
-import { GetStartedSection } from '@/pages/home/GetStartedSection'
+import { ExperienceCards } from '@/pages/home/ExperienceCards'
 import { HeroSection } from '@/pages/home/HeroSection'
 import { HowItWorksSection } from '@/pages/home/HowItWorksSection'
 
@@ -7,9 +6,8 @@ export function HomePage() {
   return (
     <>
       <HeroSection />
-      <FeaturesSection />
+      <ExperienceCards />
       <HowItWorksSection />
-      <GetStartedSection />
     </>
   )
 }
