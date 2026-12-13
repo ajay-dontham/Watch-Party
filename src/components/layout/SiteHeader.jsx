@@ -24,7 +24,9 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Logo />
 
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        {/* The full menu with a signed-in name needs about 900px; narrower screens (a tablet
+            upright) get the menu button instead of links squeezed onto several lines */}
+        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {NAV_LINKS.map(({ label, to }) => (
             <Link key={label} to={to} className={navLinkClass}>
               {label}
@@ -32,12 +34,12 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden md:block">
+        <div className="hidden lg:block">
           <AccountMenu />
         </div>
 
         <Button
-          className="md:hidden"
+          className="lg:hidden"
           variant="ghost"
           size="icon-lg"
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -50,7 +52,7 @@ export function SiteHeader() {
       </div>
 
       {menuOpen && (
-        <div id="mobile-menu" className="border-t px-4 pt-2 pb-4 md:hidden">
+        <div id="mobile-menu" className="border-t px-4 pt-2 pb-4 lg:hidden">
           <nav aria-label="Main menu" className="flex flex-col">
             {NAV_LINKS.map(({ label, to }) => (
               <Link key={label} to={to} className={navLinkClass} onClick={closeMenu}>

@@ -21,7 +21,7 @@ import { useMusicPlayerStore } from '@/stores/musicPlayerStore'
 import { formatTime } from '@/utils/formatTime'
 
 const iconButton =
-  'flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30'
+  'flex size-8 shrink-0 items-center justify-center rounded-full sm:size-9 text-muted-foreground outline-none transition-colors hover:bg-white/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30'
 
 function NowPlayingMark() {
   const playing = useMusicPlayerStore((state) => state.player.status === PLAYER_STATUS.playing)
@@ -109,7 +109,7 @@ function QueueItem({
       </span>
       <TrackCover
         track={track}
-        className="size-14 shrink-0 rounded-sm shadow-lg shadow-black/40 ring-1 ring-white/10"
+        className="size-11 shrink-0 rounded-sm shadow-lg sm:size-14 shadow-black/40 ring-1 ring-white/10"
       />
       <span className="min-w-0 flex-1">
         <span className={`block truncate font-medium ${current ? 'text-room-accent' : ''}`}>
@@ -124,18 +124,19 @@ function QueueItem({
           {details}
         </span>
       </span>
+      {/* On a phone the title needs the room: the length is still read out, not shown */}
       {length && (
         <span
           id={lengthId}
           aria-hidden={selectable || undefined}
-          className="shrink-0 text-sm text-muted-foreground tabular-nums"
+          className="sr-only shrink-0 text-sm text-muted-foreground tabular-nums sm:not-sr-only"
         >
           {length}
         </span>
       )}
     </>
   )
-  const rowClass = 'flex min-w-0 flex-1 items-center gap-4 rounded-2xl px-2 py-2 text-left'
+  const rowClass = 'flex min-w-0 flex-1 items-center gap-3 sm:gap-4 rounded-2xl px-2 py-2 text-left'
 
   return (
     <li
@@ -242,9 +243,11 @@ export function QueuePanel({ code, queue, currentTrackId, permissions, onSelect 
           </p>
         </div>
       ) : (
+        // Side by side only where each column is wide enough for a song's title beside its
+        // buttons (26rem); otherwise one song per line
         <ol
           aria-label="Songs in the queue"
-          className="mt-4 grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3"
+          className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-x-6 gap-y-1"
         >
           {queue.map((track, index) => (
             <QueueItem
